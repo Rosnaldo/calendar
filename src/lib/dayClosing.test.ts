@@ -1,0 +1,127 @@
+import { buildDayClosing, dayIn, planDayClosing, previousDay } from './dayClosing';
+import { Weekday, type RecurrentTask, type Task, type Team } from '../types';
+
+const teams: Team[] = [
+  { id: 'team-1', name: 'Equipe 1', slug: 'equipe-1' },
+  { id: 'team-2', name: 'Equipe 2', slug: 'equipe-2' },
+];
+const ana = { id: 'e1', name: 'Ana' };
+const bia = { id: 'e2', name: 'Bia' };
+
+const task = (over: Partial<Task> = {}): Task => ({
+  id: 't1', teamId: 'team-1', clientId: 'c1', date: '2026-12-07', startHour: 8, duration: 2, employees: [bia], ...over,
+});
+const weekly = (over: Partial<RecurrentTask> = {}): RecurrentTask => ({
+  id: 'r1', teamId: 'team-2', clientId: 'c2', date: '2026-11-30', startHour: 10, duration: 1,
+  isRecurrent: true, recurrenceType: 'semanal', recurrenceWeekdays: [Weekday.Monday], ...over,
+});
+
+describe('dates', () => {
+  it('computes the day in the business time zone', () => {
+    // 02:00 UTC on the 8th is still the 7th in São Paulo (UTC-3).
+    expect(dayIn('America/Sao_Paulo', new Date('2026-12-08T02:00:00Z'))).toBe('2026-12-07');
+    expect(dayIn('UTC', new Date('2026-12-08T02:00:00Z'))).toBe('2026-12-08');
+  });
+
+  it('gets the previous day across month and year boundaries', () => {
+    expect(previousDay('2026-12-08')).toBe('2026-12-07');
+    expect(previousDay('2026-03-01')).toBe('2026-02-28');
+    expect(previousDay('2027-01-01')).toBe('2026-12-31');
+  });
+});
+
+describe('buildDayClosing', () => {
+  const date = '2026-12-07'; // a Monday
+
+  it('archives one-off tasks and recurrent occurrences of the day, with the roster employees', () => {
+    const result = buildDayClosing({
+      date,
+      tasks: [task(), task({ id: 't2', date: '2026-12-08' })],
+      recurrentTasks: [weekly(), weekly({ id: 'r2', recurrenceWeekdays: [Weekday.Tuesday] })],
+      teams,
+      roster: { date, teams: [{ slug: 'equipe-1', employees: [ana] }] },
+    });
+
+    expect(result.history).toEqual([
+      expect.objectContaining({ id: 'hist-t1-2026-12-07', date, isRecurrent: false, employees: [ana] }),
+      // No roster for team 2: falls back to the task's own employees (none).
+      expect.objectContaining({ id: 'hist-r1-2026-12-07', date, isRecurrent: true, recurrentTaskId: 'r1', recurrenceType: 'semanal', employees: [] }),
+    ]);
+    expect(result.closedTaskIds).toEqual(['t1']);
+    expect(result.teamsHistory).toEqual([
+      { slug: 'equipe-1', employees: [ana] },
+      { slug: 'equipe-2', employees: [] },
+    ]);
+  });
+
+  it('keeps a task\'s own employees when its team has no roster that day', () => {
+    const { history } = buildDayClosing({ date, tasks: [task()], recurrentTasks: [], teams });
+    expect(history[0].employees).toEqual([bia]);
+  });
+
+  it('skips excluded and substituted occurrences', () => {
+    const { history } = buildDayClosing({
+      date,
+      tasks: [],
+      recurrentTasks: [
+        weekly({ exceptions: { exclusions: [{ id: 'x', date }] } }),
+        weekly({ id: 'r2', exceptions: { substitutions: [{ id: 's', originalDate: date, newDate: '2026-12-09' }] } }),
+      ],
+      teams,
+    });
+    expect(history).toEqual([]);
+  });
+});
+
+describe('planDayClosing', () => {
+  const date = '2026-12-07'; // a Monday
+  const roster = { date, teams: [{ slug: 'equipe-1', employees: [ana] }] };
+
+  it('archives the day\'s tasks, recurrent occurrences and roster, and clears the live ones', () => {
+    const plan = planDayClosing({
+      date,
+      tasks: [task()],
+      recurrentTasks: [weekly()],
+      teams,
+      roster,
+      alreadyClosed: false,
+    });
+    expect(plan.history.map((h) => h.id)).toEqual(['hist-t1-2026-12-07', 'hist-r1-2026-12-07']);
+    expect(plan.teamsHistory).toEqual({
+      date,
+      teams: [
+        { slug: 'equipe-1', employees: [ana] },
+        { slug: 'equipe-2', employees: [] },
+      ],
+    });
+    expect(plan.taskIds).toEqual(['t1']);
+    expect(plan.deleteRoster).toBe(true);
+  });
+
+  it('records an empty roster history even for a day without tasks', () => {
+    const plan = planDayClosing({ date, tasks: [], recurrentTasks: [], teams, alreadyClosed: false });
+    expect(plan.history).toEqual([]);
+    expect(plan.teamsHistory?.teams).toHaveLength(2);
+    expect(plan.deleteRoster).toBe(false);
+  });
+
+  it('on a day already closed, handles only leftovers and keeps the existing roster history', () => {
+    const plan = planDayClosing({
+      date,
+      tasks: [task({ id: 'late' })],
+      recurrentTasks: [weekly()],
+      teams,
+      roster,
+      alreadyClosed: true,
+    });
+    expect(plan.history.map((h) => h.id)).toEqual(['hist-late-2026-12-07']);
+    expect(plan.teamsHistory).toBeNull();
+    expect(plan.taskIds).toEqual(['late']);
+    expect(plan.deleteRoster).toBe(true);
+  });
+
+  it('plans nothing on a second run', () => {
+    const plan = planDayClosing({ date, tasks: [], recurrentTasks: [weekly()], teams, alreadyClosed: true });
+    expect(plan).toEqual({ history: [], teamsHistory: null, taskIds: [], deleteRoster: false });
+  });
+});

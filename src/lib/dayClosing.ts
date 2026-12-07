@@ -1,0 +1,135 @@
+/**
+ * Closing a day: turning its tasks, recurrent-task occurrences and roster
+ * into frozen history. Pure functions, used by the daily job
+ * (src/server/closeDay.ts), which closes the day before today.
+ */
+import type { Employee, RecurrentTask, Task, TaskHistory, Team, TeamsPerDay, TeamsPerDayHistory } from '../types';
+import { isTaskOnDate } from '../utils';
+
+/** YYYY-MM-DD of `now` as seen in `timeZone`. */
+export function dayIn(timeZone: string, now: Date = new Date()): string {
+  // en-CA formats dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** The day before `date` (YYYY-MM-DD). */
+export function previousDay(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export interface DayClosingInput {
+  date: string;
+  /** One-off tasks (including substitution tasks). */
+  tasks: Task[];
+  recurrentTasks: RecurrentTask[];
+  teams: Team[];
+  /** Roster of `date`, if any team has one. */
+  roster?: TeamsPerDay;
+}
+
+export interface DayClosing {
+  history: TaskHistory[];
+  teamsHistory: TeamsPerDayHistory['teams'];
+  /** One-off tasks of the day, removed from the live tasks once archived. */
+  closedTaskIds: string[];
+}
+
+/**
+ * History for `date`: every task occurring that day, with the employees of its
+ * team's roster for that day (or, without a roster, the task's own employees),
+ * and the roster of every team.
+ */
+export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster }: DayClosingInput): DayClosing {
+  const slugOf = new Map(teams.map((t) => [t.id, t.slug]));
+  const rosterBySlug = new Map((roster?.teams ?? []).map((t) => [t.slug, t.employees]));
+
+  const employeesFor = (teamId: string | null, own: Employee[] = []): Employee[] => {
+    if (!teamId) return [];
+    const fromRoster = rosterBySlug.get(slugOf.get(teamId) ?? '');
+    return fromRoster ?? own;
+  };
+
+  const oneOff = tasks.filter((t) => isTaskOnDate(t, date));
+  const occurrences = recurrentTasks.filter((t) => isTaskOnDate(t, date));
+
+  const history: TaskHistory[] = [
+    ...oneOff.map((t) => ({
+      id: `hist-${t.id}-${date}`,
+      teamId: t.teamId,
+      clientId: t.clientId ?? null,
+      date,
+      startHour: t.startHour,
+      duration: t.duration,
+      clientNotes: t.clientNotes,
+      isSubstitutionTask: t.isSubstitutionTask,
+      recurrentTaskId: t.recurrentTaskId,
+      originalDate: t.originalDate,
+      isRecurrent: false,
+      employees: employeesFor(t.teamId, t.employees),
+    })),
+    ...occurrences.map((t) => ({
+      id: `hist-${t.id}-${date}`,
+      teamId: t.teamId,
+      clientId: t.clientId ?? null,
+      date,
+      startHour: t.startHour,
+      duration: t.duration,
+      clientNotes: t.clientNotes,
+      recurrentTaskId: t.id,
+      isRecurrent: true,
+      recurrenceType: t.recurrenceType,
+      employees: employeesFor(t.teamId, t.employees),
+    })),
+  ];
+
+  const teamsHistory = teams.map((t) => ({ slug: t.slug, employees: rosterBySlug.get(t.slug) ?? [] }));
+
+  return { history, teamsHistory, closedTaskIds: oneOff.map((t) => t.id) };
+}
+
+export interface PlanDayClosingInput {
+  /** The day to close: the one right before today. */
+  date: string;
+  /** Live one-off tasks of `date`. */
+  tasks: Task[];
+  recurrentTasks: RecurrentTask[];
+  teams: Team[];
+  /** Live roster of `date`, if any. */
+  roster?: TeamsPerDay;
+  /** The day already has a roster history: its recurrent occurrences were archived before. */
+  alreadyClosed: boolean;
+}
+
+export interface PlannedDayClosing {
+  history: TaskHistory[];
+  /** Roster history to create; null when the day already has one. */
+  teamsHistory: TeamsPerDayHistory | null;
+  /** Live one-off tasks to delete once archived. */
+  taskIds: string[];
+  /** Whether the live roster of the day is deleted once archived. */
+  deleteRoster: boolean;
+}
+
+/**
+ * Plans the closing of one day: its one-off tasks, recurrent occurrences and
+ * roster go to history, and the live one-off tasks and roster are deleted.
+ * On a day already closed, only what is left live (tasks or roster added
+ * later) is handled, so running it again plans nothing.
+ */
+export function planDayClosing({ date, tasks, recurrentTasks, teams, roster, alreadyClosed }: PlanDayClosingInput): PlannedDayClosing {
+  const day = buildDayClosing({
+    date,
+    tasks,
+    recurrentTasks: alreadyClosed ? [] : recurrentTasks,
+    teams,
+    roster,
+  });
+  return {
+    history: day.history,
+    teamsHistory: alreadyClosed ? null : { date, teams: day.teamsHistory },
+    taskIds: day.closedTaskIds,
+    deleteRoster: !!roster,
+  };
+}

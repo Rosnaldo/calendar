@@ -1488,7 +1488,8 @@ function CalendarPageContent() {
 
       </div>
 
-      {/* Painel do Desenvolvedor */}
+      {/* Painel do Desenvolvedor (apenas em desenvolvimento) */}
+      {process.env.NODE_ENV === 'development' && (
       <div className="mt-8 pt-6 border-t border-slate-200 bg-slate-50 rounded-2xl p-6" id="developer-dashboard-panel">
         <div className="max-w-7xl mx-auto">
           {/* Header do Painel */}
@@ -1907,6 +1908,7 @@ function CalendarPageContent() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Decision Modal for Creating new Task or Recurrence Rule */}
       <TaskCreateChoiceModal

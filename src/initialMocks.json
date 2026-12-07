@@ -1,0 +1,160 @@
+{
+  "INITIAL_TEAMS": [
+    {
+      "id": "team-1",
+      "name": "Equipe 1",
+      "color": "indigo",
+      "employeeIds": ["emp-1"]
+    },
+    {
+      "id": "team-2",
+      "name": "Equipe 2",
+      "color": "amber",
+      "employeeIds": ["emp-2"]
+    },
+    {
+      "id": "team-3",
+      "name": "Equipe 3",
+      "color": "emerald",
+      "employeeIds": ["emp-3"]
+    },
+    {
+      "id": "team-4",
+      "name": "Equipe 4",
+      "color": "rose",
+      "employeeIds": []
+    },
+    {
+      "id": "team-5",
+      "name": "Equipe 5",
+      "color": "violet",
+      "employeeIds": []
+    },
+    {
+      "id": "team-6",
+      "name": "Equipe 6",
+      "color": "cyan",
+      "employeeIds": []
+    },
+    {
+      "id": "team-7",
+      "name": "Equipe 7",
+      "color": "orange",
+      "employeeIds": []
+    },
+    {
+      "id": "team-8",
+      "name": "Equipe 8",
+      "color": "teal",
+      "employeeIds": []
+    },
+    {
+      "id": "team-9",
+      "name": "Equipe 9",
+      "color": "fuchsia",
+      "employeeIds": []
+    },
+    {
+      "id": "team-10",
+      "name": "Equipe 10",
+      "color": "sky",
+      "employeeIds": []
+    }
+  ],
+  "INITIAL_TASKS": [
+    {
+      "id": "task-1",
+      "teamId": "team-1",
+      "date": "2026-07-17",
+      "startHour": 8.0,
+      "duration": 3.0,
+      "clientId": "client-1",
+      "clientNotes": "Focar na aspiração dos tapetes da sala e limpar os armários da cozinha por dentro.",
+      "employees": [
+        {
+          "id": "emp-1",
+          "name": "João Silva",
+          "phone": "(11) 97777-6655",
+          "email": "joao.silva@empresa.com"
+        }
+      ]
+    },
+    {
+      "id": "task-recurrent-semanal-17",
+      "teamId": "team-2",
+      "date": "2026-07-17",
+      "startHour": 11.5,
+      "duration": 3.0,
+      "clientId": "client-2",
+      "clientNotes": "Limpeza de manutenção semanal programada de rotina.",
+      "isRecurrent": true,
+      "recurrenceType": "semanal",
+      "recurrenceWeekdays": ["Friday"]
+    },
+    {
+      "id": "task-recurrent-quinzenal-17",
+      "teamId": "team-3",
+      "date": "2026-07-17",
+      "startHour": 9.0,
+      "duration": 3.0,
+      "clientId": "client-3",
+      "clientNotes": "Limpeza e aspiração quinzenal completa das áreas comuns.",
+      "isRecurrent": true,
+      "recurrenceType": "quinzenal"
+    },
+    {
+      "id": "task-recurrent-mensal-17",
+      "teamId": "team-4",
+      "date": "2026-07-17",
+      "startHour": 14.0,
+      "duration": 3.0,
+      "clientId": "client-1",
+      "clientNotes": "Higienização profunda mensal das áreas comuns.",
+      "isRecurrent": true,
+      "recurrenceType": "mensal"
+    }
+  ],
+  "INITIAL_CLIENTS": [
+    {
+      "id": "client-1",
+      "name": "Maria Oliveira (Residencial)",
+      "address": "Edifício Jardins, Apt 142 - São Paulo - SP",
+      "phone": "(11) 98765-4321",
+      "email": "maria.oliveira@gmail.com"
+    },
+    {
+      "id": "client-2",
+      "name": "Carlos Eduardo (Residencial)",
+      "address": "Av. Paulista, 1200, Apt 82 - São Paulo - SP",
+      "phone": "(11) 99888-7766",
+      "email": "carlos.eduardo@hotmail.com"
+    },
+    {
+      "id": "client-3",
+      "name": "Ana Paula Souza (Residencial)",
+      "address": "Rua General Osório, 455 - Campinas - SP",
+      "phone": "(19) 3211-5544",
+      "email": "anapaula.souza@yahoo.com"
+    }
+  ],
+  "INITIAL_EMPLOYEES": [
+    {
+      "id": "emp-1",
+      "name": "João Silva",
+      "phone": "(11) 97777-6655",
+      "email": "joao.silva@empresa.com"
+    },
+    {
+      "id": "emp-2",
+      "name": "Beatriz Costa",
+      "phone": "(11) 96666-5544",
+      "email": "beatriz.costa@empresa.com"
+    },
+    {
+      "id": "emp-3",
+      "name": "Ricardo Santos",
+      "phone": "(11) 95555-4433",
+      "email": "ricardo.santos@empresa.com"
+    }
+  ]
+}

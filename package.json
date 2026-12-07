@@ -1,0 +1,52 @@
+{
+  "name": "agenda-de-equipes",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "next dev --port 3000 --hostname 0.0.0.0",
+    "build": "drizzle-kit migrate && next build",
+    "start": "next start",
+    "clean": "rm -rf .next",
+    "lint": "tsc --noEmit",
+    "test": "jest",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.6",
+    "drizzle-orm": "^0.45.4",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.546.0",
+    "next": "^16.5.0",
+    "postgres": "^4.2.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7",
+    "zustand": "^5.0.14"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/google.maps": "^3.65.2",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "jest": "^30.4.2",
+    "jest-environment-jsdom": "^30.4.1",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.1.14",
+    "ts-jest": "^29.4.11",
+    "tsx": "^4.23.15",
+    "typescript": "~5.8.2"
+  }
+}

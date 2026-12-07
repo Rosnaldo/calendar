@@ -1,0 +1,6 @@
+{
+  "name": "Agenda de Equipes",
+  "description": "Calendário para gestão de múltiplas equipes com tarefas ao longo do dia, drag-and-drop e validação de overlap de horários.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,158 @@
+import { render } from '@testing-library/react';
+import CalendarPage from './CalendarPage';
+import { buildTask, buildRecurrentTask } from '../utils';
+import { useApp } from '../context/AppContext';
+import { useTaskStore } from '../store/useTaskStore';
+import { Weekday } from '../types';
+
+// Mock the custom context hook
+jest.mock('../context/AppContext', () => ({
+  useApp: jest.fn(),
+}));
+
+// Mock the custom store hook
+jest.mock('../store/useTaskStore', () => ({
+  useTaskStore: jest.fn(),
+}));
+
+describe('CalendarPage - Teste de Renderização do Calendário com Mock Builders', () => {
+  const mockTasks = [
+    buildTask({
+      id: 'test-task-unique-1',
+      teamId: 'team-1',
+      date: '2026-07-17',
+      startHour: 8.5,
+      duration: 2.0,
+      clientId: 'client-1',
+      clientNotes: 'Clean-up task 1',
+    }),
+    buildTask({
+      id: 'test-task-unique-2',
+      teamId: 'team-2',
+      date: '2026-07-17',
+      startHour: 11.5,
+      duration: 2.5,
+      clientId: 'client-2',
+      clientNotes: 'Clean-up task 2',
+      isSubstitutionTask: true,
+      recurrentTaskId: 'recurrent-1',
+      originalDate: '2026-07-17'
+    }),
+    buildRecurrentTask({
+      id: 'test-task-weekly-recurrent',
+      teamId: 'team-1',
+      date: '2026-07-17',
+      startHour: 9.0,
+      duration: 1.5,
+      clientId: 'client-1',
+      clientNotes: 'Weekly recurring cleanup',
+      isRecurrent: true,
+      recurrenceType: 'semanal',
+      recurrenceWeekdays: [Weekday.Friday]
+    }),
+    buildRecurrentTask({
+      id: 'test-task-quinzenal-recurrent',
+      teamId: 'team-2',
+      date: '2026-07-17',
+      startHour: 14.0,
+      duration: 2.0,
+      clientId: 'client-2',
+      clientNotes: 'Quinzenal recurring cleanup',
+      isRecurrent: true,
+      recurrenceType: 'quinzenal'
+    }),
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    // Mock implementation for useApp
+    (useApp as jest.Mock).mockReturnValue({
+      navigateDay: jest.fn(),
+      setToday: jest.fn(),
+      selectedDate: '2026-07-17',
+      setSelectedDate: jest.fn(),
+      isPastDay: false,
+      setModalEditTask: jest.fn(),
+      setModalDefaultTeamId: jest.fn(),
+      setModalDefaultHour: jest.fn(),
+      setIsSingleModalOpen: jest.fn(),
+      setIsModalOpen: jest.fn(),
+      timelineGridRef: { current: null },
+      teams: [
+        { id: 'team-1', name: 'Equipe Alfa', color: 'sky' },
+        { id: 'team-2', name: 'Equipe Beta', color: 'amber' },
+      ],
+      dragOverTeamId: null,
+      dragOverHour: null,
+      setDragOverTeamId: jest.fn(),
+      setDragOverHour: jest.fn(),
+      draggingTask: null,
+      handleDropRow: jest.fn(),
+      filteredTasksForDay: mockTasks,
+      handleDragStart: jest.fn(),
+      handleDragEnd: jest.fn(),
+      triggerEditTask: jest.fn(),
+      resizingTaskId: null,
+      handleResizeStart: jest.fn(),
+      justResizedTaskIdRef: { current: false },
+      clients: [
+        { id: 'client-1', name: 'Cliente Residencial' },
+        { id: 'client-2', name: 'Cliente Comercial' },
+      ],
+      employees: [
+        { id: 'emp-1', name: 'João Silva', color: 'indigo' },
+        { id: 'emp-2', name: 'Maria Souza', color: 'pink' },
+      ],
+      getTeamMembersForDate: jest.fn().mockReturnValue([]),
+      handleSaveTeamMembersForDate: jest.fn(),
+      resetTeamMembersByDate: jest.fn(),
+      historicalTasks: [],
+      setHistoricalTasks: jest.fn(),
+      teamsPerDayHistory: [],
+      concludedDays: [],
+      setConcludedDays: jest.fn(),
+      addToast: jest.fn(),
+      setTodayDate: jest.fn(),
+      handleDropUnassign: jest.fn(),
+      handleDeleteTask: jest.fn(),
+      TODAY_DATE: '2026-07-17',
+      tasks: mockTasks,
+    });
+
+    // Mock implementation for useTaskStore
+    (useTaskStore as any).mockImplementation((selector: any) => {
+      const state = {
+        tasks: mockTasks,
+        recurrentTasks: [],
+        setTasks: jest.fn(),
+        setRecurrentTasks: jest.fn(),
+      };
+      return selector(state);
+    });
+  });
+
+  it('deve cravar o dia 17/07/2026 como data de hoje e renderizar quatro componentes de task com seus respectivos IDs (2 originais + 2 recorrentes)', () => {
+    // Render the CalendarPage
+    const { container } = render(<CalendarPage />);
+
+    // Assert that card 1 is rendered correctly in the DOM
+    const card1 = container.querySelector('#task-card-test-task-unique-1');
+    expect(card1).toBeInTheDocument();
+    
+    // Assert that card 2 is rendered correctly in the DOM
+    const card2 = container.querySelector('#task-card-test-task-unique-2');
+    expect(card2).toBeInTheDocument();
+
+    // Assert that the two new recurrent task cards are rendered correctly in the DOM
+    const cardWeekly = container.querySelector('#task-card-test-task-weekly-recurrent');
+    expect(cardWeekly).toBeInTheDocument();
+    // weekly uses emerald
+    expect(cardWeekly).toHaveClass('bg-emerald-50');
+
+    const cardQuinzenal = container.querySelector('#task-card-test-task-quinzenal-recurrent');
+    expect(cardQuinzenal).toBeInTheDocument();
+    // quinzenal uses rose now
+    expect(cardQuinzenal).toHaveClass('bg-rose-50');
+  });
+});

@@ -1,0 +1,105 @@
+export enum Weekday {
+  Sunday = 'Sunday',
+  Monday = 'Monday',
+  Tuesday = 'Tuesday',
+  Wednesday = 'Wednesday',
+  Thursday = 'Thursday',
+  Friday = 'Friday',
+  Saturday = 'Saturday'
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface TeamsPerDay {
+  date: Date | string;
+  teams: {
+    slug: string;
+    employees: Employee[];
+  }[];
+}
+
+export interface TeamsPerDayHistory {
+  date: string;
+  teams: {
+    slug: string;
+    employees: Employee[];
+  }[];
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  address?: string;
+  addressNumber?: string;
+  addressComplement?: string;
+  phone?: string;
+  email?: string;
+}
+
+export interface Employee {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface Task {
+  id: string;
+  teamId: string | null; // null if unassigned/backlog
+  date: string; // format YYYY-MM-DD
+  startHour: number; // float representing hours since midnight, e.g. 8.5 for 08:30
+  duration: number; // float representing duration in hours, e.g. 1.5 for 1 hour 30 mins
+  clientId?: string | null;
+  clientNotes?: string;
+  isSubstitutionTask?: boolean;
+  recurrentTaskId?: string;
+  originalDate?: string;
+  isRecurrent?: boolean;
+  employees: Employee[];
+}
+
+export interface TaskHistory extends Task {
+  isRecurrent?: boolean;
+  recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
+}
+
+export interface SubstitutionRule {
+  id: string;
+  taskId?: string;
+  originalDate: string; // format YYYY-MM-DD
+  newDate: string;      // format YYYY-MM-DD
+}
+
+export interface RecurrentTask extends Omit<Task, 'employees'> {
+  isRecurrent?: boolean;
+  recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
+  recurrenceWeekdays?: Weekday[]; // representing selected days using Weekday enum
+  completedDates?: string[]; // dates of completed instances
+  validUntil?: string; // date limit for the recurrence (YYYY-MM-DD)
+  employees?: Employee[]; // usually resolved per day from the team's members
+  limiteDate?: string; // date limit for the recurrence (YYYY-MM-DD)
+  exceptions?: {
+    substitutions?: SubstitutionRule[];
+    exclusions?: ExclusionRule[];
+  };
+}
+
+export type AnyTask = Task | RecurrentTask;
+
+export interface ExclusionRule {
+  id: string;
+  date: string; // format YYYY-MM-DD
+}
+
+export interface ToastLog {
+  id: string;
+  type: 'error' | 'success' | 'info';
+  title: string;
+  description: string;
+  timestamp: string; // ISO 8601 string or formatted string
+}
+

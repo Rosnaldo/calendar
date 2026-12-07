@@ -1,4 +1,4 @@
-import { flushNow, markAllSynced, startSync, stopSync, type SyncFailure } from './sync';
+import { flushNow, hasPendingChanges, markAllSynced, startSync, stopSync, type SyncFailure } from './sync';
 import { useClientStore } from './useClientStore';
 import { useEmployeeStore } from './useEmployeeStore';
 import { useTaskStore } from './useTaskStore';
@@ -129,4 +129,36 @@ it('waits for changes to settle before saving (debounce)', async () => {
   } finally {
     jest.useRealTimers();
   }
+});
+
+it('reports which collections were saved, so their queries can be refetched', async () => {
+  const onSynced = jest.fn();
+  startSync({ onFailure: jest.fn(), onSynced });
+  useClientStore.getState().setClients([{ id: 'c1', name: 'Ana Maria' }, { id: 'c2', name: 'Bruno' }]);
+  useTaskStore.getState().setTasks([task()]);
+  await flushNow();
+  expect(onSynced).toHaveBeenCalledTimes(1);
+  expect(onSynced.mock.calls[0][0].sort()).toEqual(['clients', 'tasks']);
+
+  onSynced.mockClear();
+  await flushNow();
+  expect(onSynced).not.toHaveBeenCalled(); // nothing saved
+});
+
+it('does not report a round that failed (everything is reloaded instead)', async () => {
+  respond = () => ({ status: 500, body: { error: 'boom' } });
+  const onSynced = jest.fn();
+  startSync({ onFailure: jest.fn(), onSynced });
+  useClientStore.getState().setClients([{ id: 'c1', name: 'Ana Maria' }, { id: 'c2', name: 'Bruno' }]);
+  await flushNow();
+  expect(onSynced).not.toHaveBeenCalled();
+});
+
+it('tells whether a collection has changes not yet on the server', async () => {
+  expect(hasPendingChanges('clients')).toBe(false);
+  useClientStore.getState().setClients([{ id: 'c1', name: 'Ana Maria' }, { id: 'c2', name: 'Bruno' }]);
+  expect(hasPendingChanges('clients')).toBe(true);
+  expect(hasPendingChanges('tasks')).toBe(false);
+  await flushNow();
+  expect(hasPendingChanges('clients')).toBe(false);
 });

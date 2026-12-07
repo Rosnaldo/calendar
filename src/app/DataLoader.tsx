@@ -1,12 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Loader2, AlertTriangle, RotateCcw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { TeamMembersByDate } from '../context/appHelpers';
 import { exclusionsOf, withExclusions } from '../context/AppContext';
 import { dateConfig } from '../config/dateConfig';
 import {
+  queryKeys,
   useClientsQuery,
   useEmployeesQuery,
   useRecurrentTasksQuery,
@@ -16,7 +18,7 @@ import {
   useTeamsPerDayQuery,
   useTeamsQuery,
 } from '../queries';
-import { setBaseline, startSync, stopSync, type SyncFailure } from '../store/sync';
+import { hasPendingChanges, setBaseline, startSync, stopSync, type SyncFailure } from '../store/sync';
 import { useClientStore } from '../store/useClientStore';
 import { useEmployeeStore } from '../store/useEmployeeStore';
 import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
@@ -150,6 +152,89 @@ function hydrate(data: ServerData, includeLegacy: boolean, app: AppState) {
   setBaseline('teams-per-day-history', data.teamsPerDayHistory);
 }
 
+/**
+ * Per sync collection: the query that lists it, and how to put a fresh server
+ * response in the store (recording it as the server state).
+ */
+const refetchers: Record<string, { key: readonly unknown[]; apply: (data: any) => void }> = {
+  teams: {
+    key: queryKeys.teams,
+    apply: (data: Team[]) => {
+      useTeamStore.getState().setTeams(data);
+      setBaseline('teams', data.map((t, position) => ({ ...t, position })));
+    },
+  },
+  clients: {
+    key: queryKeys.clients,
+    apply: (data: Client[]) => {
+      useClientStore.getState().setClients(data);
+      setBaseline('clients', data);
+    },
+  },
+  employees: {
+    key: queryKeys.employees,
+    apply: (data: Employee[]) => {
+      useEmployeeStore.getState().setEmployees(data);
+      setBaseline('employees', data);
+    },
+  },
+  tasks: {
+    key: queryKeys.tasks(),
+    apply: (data: Task[]) => {
+      useTaskStore.getState().setTasks(data);
+      setBaseline('tasks', data);
+    },
+  },
+  'recurrent-tasks': {
+    key: queryKeys.recurrentTasks(),
+    apply: (data: RecurrentTask[]) => {
+      useTaskStore.getState().setRecurrentTasks(data);
+      setBaseline('recurrent-tasks', data);
+    },
+  },
+  'task-history': {
+    key: queryKeys.taskHistory(),
+    apply: (data: TaskHistory[]) => {
+      useHistoricalTaskStore.getState().setHistoricalTasks(data);
+      setBaseline('task-history', data);
+    },
+  },
+  'teams-per-day': {
+    key: queryKeys.teamsPerDay(),
+    apply: (data: TeamsPerDay[]) => {
+      const members = teamMembersByDateFromApi(data, useTeamStore.getState().teams);
+      useTeamsPerDayStore.getState().replaceAllTeamsPerDay(members);
+      setBaseline('teams-per-day', dayRosters(members));
+    },
+  },
+  'teams-per-day-history': {
+    key: queryKeys.teamsPerDayHistory(),
+    apply: (data: TeamsPerDayHistory[]) => {
+      useTeamsPerDayHistoryStore.getState().replaceAllTeamsPerDayHistory(data);
+      setBaseline('teams-per-day-history', data);
+    },
+  },
+};
+
+/**
+ * Refetches the queries of the collections just saved and puts the server's
+ * answer in the stores, unless the user changed that collection meanwhile
+ * (those changes win; their own save triggers another refetch).
+ */
+async function refetchCollections(queryClient: QueryClient, names: string[]) {
+  await Promise.all(
+    names.map(async (name) => {
+      const refetcher = refetchers[name];
+      if (!refetcher) return;
+      await queryClient.invalidateQueries({ queryKey: refetcher.key, exact: true });
+      const state = queryClient.getQueryState(refetcher.key);
+      if (state?.status !== 'success' || state.fetchStatus !== 'idle') return;
+      if (hasPendingChanges(name)) return;
+      refetcher.apply(state.data);
+    }),
+  );
+}
+
 /** Query results, in the order the queries are declared, as ServerData. */
 const toServerData = (d: unknown[]): ServerData => ({
   teams: d[0] as Team[],
@@ -185,6 +270,7 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
   // Order matters: see toServerData.
   const queries = [teams, clients, employees, tasks, recurrentTasks, taskHistory, teamsPerDay, teamsPerDayHistory];
 
+  const queryClient = useQueryClient();
   const { addToast, setConcludedDays, setTodayDate } = useApp();
   const app: AppState = { setConcludedDays, setTodayDate };
   const [ready, setReady] = useState(false);
@@ -195,6 +281,7 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
 
   const syncWithServer = useCallback(() => {
     startSync({
+      onSynced: (names) => void refetchCollections(queryClient, names),
       onFailure: (failures) => {
         latest.current.addToast(
           'error',
@@ -211,7 +298,7 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
         });
       },
     });
-  }, []);
+  }, [queryClient]);
 
   const allLoaded = queries.every((q) => q.isSuccess);
 
@@ -219,10 +306,15 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
     if (ready || !allLoaded) return;
     hydrate(toServerData(queries.map((q) => q.data)), true, app);
     setReady(true);
-    syncWithServer();
   });
 
-  useEffect(() => () => stopSync(), []);
+  // Sync runs while the data is loaded. Tied to an effect (not started once)
+  // so it restarts with the current handlers after a remount or Fast Refresh.
+  useEffect(() => {
+    if (!ready) return;
+    syncWithServer();
+    return () => stopSync();
+  }, [ready, syncWithServer]);
 
   const failed = queries.filter((q) => q.isError);
   if (!ready && failed.length) {

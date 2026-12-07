@@ -11,9 +11,10 @@ function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        // Queries only feed the first load (and the reload after a failed
-        // save); afterwards the stores are the source of truth and save their
-        // own changes (src/store/sync.ts). No automatic refetching.
+        // Queries feed the first load, the reload after a failed save and the
+        // refetch after each successful save (DataLoader's refetchCollections).
+        // The stores save their own changes (src/store/sync.ts); nothing else
+        // refetches automatically.
         staleTime: Infinity,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,

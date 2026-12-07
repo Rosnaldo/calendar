@@ -49,6 +49,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let flushing: Promise<void> | null = null;
 let flushAgain = false;
 let onFailure: (failures: SyncFailure[]) => void = () => {};
+let onSynced: (collections: string[]) => void = () => {};
 
 export function registerCollection<T>(collection: SyncCollection<T>) {
   collections.set(collection.name, collection);
@@ -76,6 +77,21 @@ export function setBaseline<T>(name: string, items: T[]) {
   baseline.set(name, snapshot(collection, items));
 }
 
+/**
+ * True when the store holds changes for that collection not yet confirmed by
+ * the server (or a save is in progress), so server data must not replace it.
+ */
+export function hasPendingChanges(name: string): boolean {
+  const collection = collections.get(name);
+  if (!collection) throw new Error(`Unknown sync collection: ${name}`);
+  if (flushing) return true;
+  const server = serverState(name);
+  const current = snapshot(collection, collection.items());
+  if (current.size !== server.size) return true;
+  for (const [key, json] of current) if (server.get(key) !== json) return true;
+  return false;
+}
+
 /** Declares the current contents of every store as the server state (nothing pending). */
 export function markAllSynced() {
   for (const c of collections.values()) baseline.set(c.name, snapshot(c, c.items()));
@@ -91,10 +107,15 @@ function onVisibilityChange() {
   if (document.visibilityState === 'hidden') void flushNow();
 }
 
-export function startSync(options: { onFailure: (failures: SyncFailure[]) => void }) {
+export function startSync(options: {
+  onFailure: (failures: SyncFailure[]) => void;
+  /** Called after a round of saves with the collections changed on the server. */
+  onSynced?: (collections: string[]) => void;
+}) {
   if (running) return;
   running = true;
   onFailure = options.onFailure;
+  onSynced = options.onSynced ?? (() => {});
   unsubscribers = [...collections.values()].map((c) => c.subscribe(schedule));
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange);
   schedule();
@@ -116,21 +137,30 @@ export async function flushNow(): Promise<void> {
     return flushing;
   }
   flushing = (async () => {
+    const changed = new Set<string>();
+    let failed = false;
     try {
       do {
         flushAgain = false;
-        const failures = await flushOnce();
-        if (failures.length) onFailure(failures);
+        const round = await flushOnce();
+        round.synced.forEach((name) => changed.add(name));
+        if (round.failures.length) {
+          failed = true;
+          onFailure(round.failures);
+        }
       } while (flushAgain && running);
     } finally {
       flushing = null;
     }
+    // After a failure everything is reloaded anyway (see onFailure in DataLoader).
+    if (!failed && changed.size) onSynced([...changed]);
   })();
   return flushing;
 }
 
-async function flushOnce(): Promise<SyncFailure[]> {
+async function flushOnce(): Promise<{ failures: SyncFailure[]; synced: Set<string> }> {
   const failures: SyncFailure[] = [];
+  const synced = new Set<string>();
   const byOrder = [...collections.values()].sort((a, b) => a.order - b.order);
   const orders = [...new Set(byOrder.map((c) => c.order))];
 
@@ -155,6 +185,7 @@ async function flushOnce(): Promise<SyncFailure[]> {
     try {
       await c.save(key, payload, exists);
       serverState(c.name).set(key, JSON.stringify(payload));
+      synced.add(c.name);
     } catch (error) {
       failures.push({ collection: c.name, key, action: 'save', error });
     }
@@ -171,6 +202,7 @@ async function flushOnce(): Promise<SyncFailure[]> {
       }
     }
     serverState(c.name).delete(key);
+    synced.add(c.name);
   };
 
   // Saves, lowest order first; collections with the same order run together.
@@ -193,7 +225,7 @@ async function flushOnce(): Promise<SyncFailure[]> {
     );
   }
 
-  return failures;
+  return { failures, synced };
 }
 
 // ---- Helpers shared by the store registrations ------------------------------

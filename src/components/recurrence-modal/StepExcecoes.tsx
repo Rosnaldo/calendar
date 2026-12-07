@@ -28,6 +28,7 @@ const StepExcecoes: React.FC = () => {
     setLocalSubstitutions,
     toggleDateInExceptions,
     toggleSubstitutionOriginalDate,
+    updateSubstitutionNewDate,
   } = useRecurrence();
   return (
     <div id="step-excecoes-container" className={`space-y-4 animate-in fade-in duration-200 transition-all duration-300 ${
@@ -213,11 +214,7 @@ const StepExcecoes: React.FC = () => {
                   <ItemSubstituicao
                     key={sub.id}
                     sub={sub}
-                    onNewDateChange={(updatedNewDate) => {
-                      setLocalSubstitutions((prev) =>
-                        prev.map((s) => (s.id === sub.id ? { ...s, newDate: updatedNewDate } : s))
-                      );
-                    }}
+                    onNewDateChange={(updatedNewDate) => updateSubstitutionNewDate(sub.id, updatedNewDate)}
                     onRemove={() => {
                       setLocalSubstitutions((prev) => prev.filter((s) => s.id !== sub.id));
                     }}

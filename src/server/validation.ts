@@ -129,11 +129,29 @@ const recurrentTaskFields = z.object({
     .nullish(),
   employees: employeeRefs.optional(),
 });
-export const recurrentTaskCreate = recurrentTaskFields.refine(endsBeforeMidnight, endsBeforeMidnightMsg);
+/** Substitution dates must not fall after the recurrence's limit date. */
+const substitutionsWithinLimit = (t: {
+  limiteDate?: string | null;
+  validUntil?: string | null;
+  exceptions?: { substitutions?: { newDate: string }[] } | null;
+}) => {
+  const limit = t.limiteDate ?? t.validUntil;
+  if (!limit) return true;
+  return (t.exceptions?.substitutions ?? []).every((s) => s.newDate <= limit);
+};
+const substitutionsWithinLimitMsg = {
+  message: 'A data substituta não pode ser posterior à data limite',
+  path: ['exceptions', 'substitutions'],
+};
+
+export const recurrentTaskCreate = recurrentTaskFields
+  .refine(endsBeforeMidnight, endsBeforeMidnightMsg)
+  .refine(substitutionsWithinLimit, substitutionsWithinLimitMsg);
 export const recurrentTaskUpdate = recurrentTaskFields
   .omit({ id: true })
   .partial()
-  .refine(endsBeforeMidnight, endsBeforeMidnightMsg);
+  .refine(endsBeforeMidnight, endsBeforeMidnightMsg)
+  .refine(substitutionsWithinLimit, substitutionsWithinLimitMsg);
 
 // ---- Task history ------------------------------------------------------------
 const taskHistoryFields = z.object({

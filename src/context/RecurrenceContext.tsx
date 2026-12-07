@@ -58,6 +58,7 @@ interface RecurrenceContextType {
   toggleDateInExceptions: (dateToToggle: string) => void;
   toggleSubstitutionOriginalDate: (dateStr: string) => void;
   isSubstitutionDateSelectable: (targetDate: string, originalDate: string) => boolean;
+  updateSubstitutionNewDate: (subId: string, newDate: string) => void;
   getShortFriendly: (dStr: string) => string;
   handleSubmit: (e?: React.FormEvent) => void;
   handleNextStep: () => void;
@@ -245,6 +246,21 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     }
   };
 
+  const updateSubstitutionNewDate = (subId: string, newDate: string) => {
+    const sub = localSubstitutions.find((s) => s.id === subId);
+    if (!sub) return;
+    if (newDate && limiteDate && newDate > limiteDate) {
+      setErrorMsg(`A data substituta ${formatFriendlyDate(newDate)} não pode ser posterior à data limite ${formatFriendlyDate(limiteDate)}.`);
+      return;
+    }
+    if (newDate && !isSubstitutionDateSelectable(newDate, sub.originalDate)) {
+      setErrorMsg(`A data ${formatFriendlyDate(newDate)} não está disponível para substituir a ocorrência do dia ${formatFriendlyDate(sub.originalDate)}.`);
+      return;
+    }
+    setLocalSubstitutions((prev) => prev.map((s) => (s.id === subId ? { ...s, newDate } : s)));
+    setErrorMsg(null);
+  };
+
   const getShortFriendly = (dStr: string) => {
     if (!dStr) return '';
     const f = formatFriendlyDate(dStr);
@@ -345,6 +361,9 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     // 1. Não pode ser um dia já passado
     if (targetDate < TODAY_DATE) return false;
 
+    // 2. Não pode ser posterior à data limite da recorrência
+    if (limiteDate && targetDate > limiteDate) return false;
+
     // 3. Não pode ser uma data de cancelamento/exclusão
     if (localExceptions.includes(targetDate)) return false;
 
@@ -435,6 +454,10 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       for (const sub of localSubstitutions) {
         if (!sub.newDate) {
           setErrorMsg(`Por favor, selecione a nova data substituta para a ocorrência do dia ${formatFriendlyDate(sub.originalDate)}.`);
+          return;
+        }
+        if (limiteDate && sub.newDate > limiteDate) {
+          setErrorMsg(`A data substituta ${formatFriendlyDate(sub.newDate)} não pode ser posterior à data limite ${formatFriendlyDate(limiteDate)}.`);
           return;
         }
       }
@@ -566,6 +589,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         toggleDateInExceptions,
         toggleSubstitutionOriginalDate,
         isSubstitutionDateSelectable,
+        updateSubstitutionNewDate,
         getShortFriendly,
         handleSubmit,
         handleNextStep,

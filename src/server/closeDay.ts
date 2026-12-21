@@ -1,11 +1,11 @@
 import 'server-only';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { taskHistory, tasks, teamDays, teamsPerDayHistory } from '../db/schema';
+import { taskEmployees, taskHistory, tasks, teamsPerDayHistory } from '../db/schema';
 import { planDayClosing } from '../lib/dayClosing';
 import type { RecurrentTask, Task, Team } from '../types';
 import { recurrentTaskRepo, taskRepo, teamRepo } from './repositories';
-import { teamsPerDayRepo } from './teamsPerDay';
+import { deleteDay, teamsPerDayRepo } from './teamsPerDay';
 
 export interface CloseDayResult {
   date: string;
@@ -69,11 +69,11 @@ export async function closeDay(date: string): Promise<CloseDayResult> {
       await tx.insert(teamsPerDayHistory).values(plan.teamsHistory).onConflictDoNothing();
     }
     if (plan.taskIds.length) {
+      await tx.delete(taskEmployees).where(inArray(taskEmployees.taskId, plan.taskIds));
       await tx.delete(tasks).where(inArray(tasks.id, plan.taskIds));
     }
     if (plan.deleteRoster) {
-      // Deleting the day also deletes its employees (cascade).
-      await tx.delete(teamDays).where(eq(teamDays.date, date));
+      await deleteDay(tx, date);
     }
 
     return {

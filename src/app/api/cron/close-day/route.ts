@@ -1,9 +1,7 @@
+import { businessToday } from '@/src/server/businessDay';
 import { closeDay } from '@/src/server/closeDay';
 import { handle, HttpError } from '@/src/server/http';
-import { dayIn, previousDay } from '@/src/lib/dayClosing';
-
-/** Business time zone: "yesterday" is computed here, not in the server's UTC. */
-const TIME_ZONE = process.env.APP_TIME_ZONE || 'America/Sao_Paulo';
+import { previousDay } from '@/src/lib/dayClosing';
 
 /**
  * Daily job (vercel.json → crons): moves the day right before today to history.
@@ -18,7 +16,7 @@ export const GET = handle(async (req: Request) => {
     throw new HttpError(401, 'Não autorizado');
   }
 
-  const result = await closeDay(previousDay(dayIn(TIME_ZONE)));
+  const result = await closeDay(previousDay(businessToday()));
   console.log('[cron/close-day]', JSON.stringify(result));
   return Response.json(result);
 });

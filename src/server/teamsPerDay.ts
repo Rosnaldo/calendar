@@ -102,6 +102,12 @@ async function writeTeams(tx: Tx, date: string, roster: Roster) {
   if (rows.length) await tx.insert(teamDayEmployees).values(rows);
 }
 
+/** Deletes the roster of a date: its employees, then its teams. */
+export async function deleteDay(tx: Tx, date: string) {
+  await tx.delete(teamDayEmployees).where(eq(teamDayEmployees.date, date));
+  return tx.delete(teamDays).where(eq(teamDays.date, date)).returning({ date: teamDays.date });
+}
+
 const dayExists = async (tx: Tx, date: string) =>
   (await tx.select({ date: teamDays.date }).from(teamDays).where(eq(teamDays.date, date)).limit(1)).length > 0;
 
@@ -122,7 +128,7 @@ export const teamsPerDayRepo = {
   /** PUT: the day ends up with exactly the teams listed. */
   replace: async (date: string, roster: Roster) => {
     await db.transaction(async (tx) => {
-      await tx.delete(teamDays).where(eq(teamDays.date, date));
+      await deleteDay(tx, date);
       await writeTeams(tx, date, roster);
     });
     return roster.length ? get(date) : { date, teams: [] };
@@ -135,7 +141,7 @@ export const teamsPerDayRepo = {
   },
 
   remove: async (date: string) => {
-    const deleted = await db.delete(teamDays).where(eq(teamDays.date, date)).returning({ date: teamDays.date });
+    const deleted = await db.transaction((tx) => deleteDay(tx, date));
     if (!deleted.length) throw notFound('Escala não encontrada para essa data');
   },
 };

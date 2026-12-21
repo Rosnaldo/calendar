@@ -61,7 +61,7 @@ export const recurrentTasks = pgTable(
   {
     id: text('id').primaryKey().$defaultFn(newId('task-recurrent')),
     teamId: text('team_id').references(() => teams.id, { onDelete: 'set null' }),
-    clientId: text('client_id').references(() => clients.id, { onDelete: 'cascade' }),
+    clientId: text('client_id').references(() => clients.id),
     date: day('date').notNull(), // first occurrence
     startHour: real('start_hour').notNull(),
     duration: real('duration').notNull(),
@@ -85,7 +85,7 @@ export const tasks = pgTable(
   {
     id: text('id').primaryKey().$defaultFn(newId('task')),
     teamId: text('team_id').references(() => teams.id, { onDelete: 'set null' }),
-    clientId: text('client_id').references(() => clients.id, { onDelete: 'cascade' }),
+    clientId: text('client_id').references(() => clients.id),
     date: day('date').notNull(),
     startHour: real('start_hour').notNull(),
     duration: real('duration').notNull(),
@@ -105,10 +105,10 @@ export const taskEmployees = pgTable(
   {
     taskId: text('task_id')
       .notNull()
-      .references(() => tasks.id, { onDelete: 'cascade' }),
+      .references(() => tasks.id),
     employeeId: text('employee_id')
       .notNull()
-      .references(() => employees.id, { onDelete: 'cascade' }),
+      .references(() => employees.id),
   },
   (t) => [primaryKey({ columns: [t.taskId, t.employeeId] })],
 );
@@ -119,7 +119,7 @@ export const recurrentTaskEmployees = pgTable(
     recurrentTaskId: text('recurrent_task_id').notNull(),
     employeeId: text('employee_id')
       .notNull()
-      .references(() => employees.id, { onDelete: 'cascade' }),
+      .references(() => employees.id),
   },
   (t) => [
     primaryKey({ columns: [t.recurrentTaskId, t.employeeId] }),
@@ -128,7 +128,7 @@ export const recurrentTaskEmployees = pgTable(
       name: 'recurrent_task_employees_task_fk',
       columns: [t.recurrentTaskId],
       foreignColumns: [recurrentTasks.id],
-    }).onDelete('cascade'),
+    }),
   ],
 );
 
@@ -188,7 +188,7 @@ export const teamDays = pgTable(
     date: day('date').notNull(),
     teamId: text('team_id')
       .notNull()
-      .references(() => teams.id, { onDelete: 'cascade' }),
+      .references(() => teams.id),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.date, t.teamId] })],
@@ -201,7 +201,7 @@ export const teamDayEmployees = pgTable(
     teamId: text('team_id').notNull(),
     employeeId: text('employee_id')
       .notNull()
-      .references(() => employees.id, { onDelete: 'cascade' }),
+      .references(() => employees.id),
     position: integer('position').notNull().default(0), // order within the team
   },
   (t) => [
@@ -210,7 +210,7 @@ export const teamDayEmployees = pgTable(
       name: 'team_day_employees_team_day_fk',
       columns: [t.date, t.teamId],
       foreignColumns: [teamDays.date, teamDays.teamId],
-    }).onDelete('cascade'),
+    }),
     // An employee works in at most one team per day.
     unique('team_day_employees_one_team_per_day').on(t.date, t.employeeId),
   ],

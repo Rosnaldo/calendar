@@ -188,7 +188,7 @@ function EmployeesPageContent() {
           }
         }}
         title="Excluir Cadastro de Empregado"
-        message={`Tem certeza que deseja excluir o empregado "${deleteTargetEmployee?.name}"? Todas as suas associações e dados serão removidos definitivamente.`}
+        message={`Tem certeza que deseja excluir o empregado "${deleteTargetEmployee?.name}"? Só é possível excluir empregados que não estejam escalados.`}
         confirmText="Sim, Excluir"
         cancelText="Cancelar"
       />

@@ -1,9 +1,8 @@
 import { create } from 'zustand';
 import { Client } from '../types';
 import { INITIAL_CLIENTS } from '../utils';
-import { useTaskStore } from './useTaskStore';
 import { apiSend } from '../lib/api';
-import { registerCollection, resourceSaver, text } from './sync';
+import { deleteOnServer, registerCollection, resourceSaver, text } from './sync';
 
 interface ClientStoreState {
   clients: Client[];
@@ -15,7 +14,8 @@ interface ClientStoreState {
 
   addClient: (clientData: Omit<Client, 'id'>) => Client;
   updateClient: (id: string, updatedData: Omit<Client, 'id'>) => void;
-  deleteClient: (id: string) => void;
+  /** Rejects with the server's reason if the client is still in use. */
+  deleteClient: (id: string) => Promise<void>;
 }
 
 export const useClientStore = create<ClientStoreState>((set) => ({
@@ -49,19 +49,13 @@ export const useClientStore = create<ClientStoreState>((set) => ({
     return { clients: updated };
   }),
 
-  deleteClient: (id) => set((state) => {
-    const updated = state.clients.filter((c) => c.id !== id);
-
-    // Clean up associated tasks in useTaskStore
-    const taskStore = useTaskStore.getState();
-    const nextTasks = taskStore.tasks.filter((t) => t.clientId !== id && t.clientId && t.clientId !== 'none');
-    const nextRecurrentTasks = taskStore.recurrentTasks.filter((t) => t.clientId !== id && t.clientId && t.clientId !== 'none');
-
-    taskStore.setTasks(nextTasks);
-    taskStore.setRecurrentTasks(nextRecurrentTasks);
-
-    return { clients: updated };
-  }),
+  deleteClient: (id) =>
+    deleteOnServer(
+      'clients',
+      id,
+      () => set((state) => ({ clients: state.clients.filter((c) => c.id !== id) })),
+      ['recurrent-tasks'],
+    ),
 }));
 
 registerCollection<Client>({

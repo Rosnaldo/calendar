@@ -25,8 +25,6 @@ interface TeamsPerDayStoreState {
   setTeamMembers: (date: string, teamId: string, employeeIds: string[]) => void;
   /** Removes the roster of a date. */
   deleteTeamsPerDay: (date: string) => void;
-  /** Takes an employee out of every roster (e.g. after deleting the employee). */
-  removeEmployeeFromRosters: (employeeId: string) => void;
   /** Replaces everything (initial load from the server, reset). */
   replaceAllTeamsPerDay: (map: TeamMembersByDate) => void;
 }
@@ -56,21 +54,6 @@ export const useTeamsPerDayStore = create<TeamsPerDayStoreState>((set, get) => (
       if (!(date in s.teamMembersByDate)) return s;
       const { [date]: _removed, ...rest } = s.teamMembersByDate;
       return { teamMembersByDate: rest };
-    }),
-
-  removeEmployeeFromRosters: (employeeId) =>
-    set((s) => {
-      let changed = false;
-      const next: TeamMembersByDate = {};
-      for (const [date, teams] of Object.entries(s.teamMembersByDate)) {
-        next[date] = {};
-        for (const [teamId, ids] of Object.entries(teams)) {
-          const kept = ids.filter((id) => id !== employeeId);
-          if (kept.length !== ids.length) changed = true;
-          next[date][teamId] = kept;
-        }
-      }
-      return changed ? { teamMembersByDate: next } : s;
     }),
 
   replaceAllTeamsPerDay: (map) => set({ teamMembersByDate: map }),

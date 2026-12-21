@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { Employee } from '../types';
 import { INITIAL_EMPLOYEES } from '../utils';
 import { apiSend } from '../lib/api';
-import { registerCollection, resourceSaver, text } from './sync';
+import { deleteOnServer, registerCollection, resourceSaver, text } from './sync';
 
 interface EmployeeStoreState {
   employees: Employee[];
@@ -14,7 +14,8 @@ interface EmployeeStoreState {
 
   addEmployee: (employee: Omit<Employee, 'id'>) => void;
   updateEmployee: (id: string, updated: Omit<Employee, 'id'>) => void;
-  deleteEmployee: (id: string) => void;
+  /** Rejects with the server's reason if the employee is still scheduled. */
+  deleteEmployee: (id: string) => Promise<void>;
 }
 
 export const useEmployeeStore = create<EmployeeStoreState>((set) => ({
@@ -41,10 +42,13 @@ export const useEmployeeStore = create<EmployeeStoreState>((set) => ({
     return { employees: updated };
   }),
 
-  deleteEmployee: (id) => set((state) => {
-    const updated = state.employees.filter((e) => e.id !== id);
-    return { employees: updated };
-  }),
+  deleteEmployee: (id) =>
+    deleteOnServer(
+      'employees',
+      id,
+      () => set((state) => ({ employees: state.employees.filter((e) => e.id !== id) })),
+      ['teams-per-day', 'recurrent-tasks'],
+    ),
 }));
 
 registerCollection<Employee>({

@@ -195,7 +195,7 @@ async function flushOnce(): Promise<{ failures: SyncFailure[]; synced: Set<strin
     try {
       await c.remove(key);
     } catch (error) {
-      // Already gone on the server (e.g. removed by a cascade): nothing to do.
+      // Already gone on the server (e.g. removed in another tab): nothing to do.
       if (!(error instanceof ApiError && error.status === 404)) {
         failures.push({ collection: c.name, key, action: 'delete', error });
         return;
@@ -226,6 +226,32 @@ async function flushOnce(): Promise<{ failures: SyncFailure[]; synced: Set<strin
   }
 
   return { failures, synced };
+}
+
+/**
+ * Deletes an item the server may refuse to delete: asks the server first and
+ * changes the screen only if it accepts (otherwise throws its error). Removing
+ * it from the store first would also save, e.g., the rosters without a deleted
+ * employee before the server could check them.
+ */
+export async function deleteOnServer(
+  name: string,
+  key: string,
+  removeFromStore: () => void,
+  /** Collections the server also changes with this delete, to refetch. */
+  alsoChanged: string[] = [],
+): Promise<void> {
+  const collection = collections.get(name);
+  if (!collection) throw new Error(`Unknown sync collection: ${name}`);
+  await flushNow(); // the server must know the latest changes to decide
+  try {
+    await collection.remove(key);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error; // 404: already gone
+  }
+  serverState(name).delete(key);
+  removeFromStore();
+  onSynced([name, ...alsoChanged]);
 }
 
 // ---- Helpers shared by the store registrations ------------------------------

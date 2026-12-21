@@ -288,7 +288,7 @@ function ClientsPageContent() {
           }
         }}
         title="Excluir Cadastro de Cliente"
-        message={`Tem certeza que deseja excluir o cliente "${deleteTargetClient?.name}"? Todas as tarefas associadas serão removidas definitivamente.`}
+        message={`Tem certeza que deseja excluir o cliente "${deleteTargetClient?.name}"? Só é possível excluir clientes sem tarefas agendadas.`}
         confirmText="Sim, Excluir"
         cancelText="Cancelar"
       />

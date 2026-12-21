@@ -26,6 +26,17 @@ function pgCode(err: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/** Runs a delete, answering 409 with `message` if other records still use the row. */
+export async function deleteUnused<T>(run: () => Promise<T>, message: string): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    // foreign_key_violation / restrict_violation
+    if (['23503', '23001'].includes(pgCode(err) ?? '')) throw new HttpError(409, message);
+    throw err;
+  }
+}
+
 function pgConstraint(err: unknown): string | undefined {
   const e = err as { constraint_name?: unknown; cause?: { constraint_name?: unknown } };
   const name = e?.constraint_name ?? e?.cause?.constraint_name;

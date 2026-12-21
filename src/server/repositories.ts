@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, gte, lte, max, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, max, notInArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db } from '../db';
 import {
@@ -10,9 +10,13 @@ import {
   taskEmployees,
   taskHistory,
   tasks,
+  teamDayEmployees,
   teams,
+  teamsPerDayHistory,
 } from '../db/schema';
-import { compact, notFound } from './http';
+import { describeDates, describeList, formatDay } from '../lib/describeList';
+import { businessToday } from './businessDay';
+import { compact, deleteUnused, HttpError, notFound } from './http';
 import type * as v from './validation';
 
 type DateRange = z.output<typeof v.dateRangeQuery>;
@@ -34,6 +38,12 @@ function dateFilters(
   if (q.to) conds.push(lte(cols.date, q.to));
   if (q.teamId) conds.push(eq(cols.teamId, q.teamId));
   return conds.length ? and(...conds) : undefined;
+}
+
+/** Recurrences that have not ended. No screen shows the ended ones. */
+function stillRunning(): SQL {
+  const lastDay = sql`coalesce(${recurrentTasks.limiteDate}, ${recurrentTasks.validUntil})`;
+  return sql`(${lastDay} is null or ${lastDay} >= ${businessToday()})`;
 }
 
 // ---- Clients -----------------------------------------------------------------
@@ -58,9 +68,45 @@ export const clientRepo = {
     return compact(row);
   },
 
+  /**
+   * Refused (409) while the client is attached to a task or a recurrence,
+   * checked in this order, each with its own message.
+   */
   remove: async (id: string) => {
-    const [row] = await db.delete(clients).where(eq(clients.id, id)).returning({ id: clients.id });
-    if (!row) throw notFound('Cliente não encontrado');
+    await db.transaction(async (tx) => {
+      // The lock keeps new tasks from using the client until this finishes.
+      const [row] = await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, id)).for('update');
+      if (!row) throw notFound('Cliente não encontrado');
+
+      const attachedTasks = await tx.select({ date: tasks.date }).from(tasks).where(eq(tasks.clientId, id));
+      if (attachedTasks.length) {
+        throw new HttpError(
+          409,
+          `Este cliente tem tarefas em ${describeDates(attachedTasks.map((t) => t.date))}. ` +
+            'Altere ou exclua essas tarefas antes de excluir o cadastro.',
+        );
+      }
+
+      const recurrences = await tx
+        .select({ type: recurrentTasks.recurrenceType, date: recurrentTasks.date })
+        .from(recurrentTasks)
+        .where(and(eq(recurrentTasks.clientId, id), stillRunning()))
+        .orderBy(asc(recurrentTasks.date));
+      if (recurrences.length) {
+        const list = describeList(
+          recurrences.map((r) => [r.type, `desde ${formatDay(r.date)}`].filter(Boolean).join(' ')),
+        );
+        throw new HttpError(
+          409,
+          `Este cliente tem tarefas recorrentes: ${list}. ` +
+            'Altere ou exclua essas recorrências antes de excluir o cadastro.',
+        );
+      }
+
+      // Ended recurrences, which no screen shows, are kept without the client.
+      await tx.update(recurrentTasks).set({ clientId: null }).where(eq(recurrentTasks.clientId, id));
+      await tx.delete(clients).where(eq(clients.id, id));
+    });
   },
 };
 
@@ -86,9 +132,70 @@ export const employeeRepo = {
     return compact(row);
   },
 
+  /**
+   * Refused (409) while the employee is attached to a daily roster, a task or a
+   * recurrence, checked in this order, each with its own message.
+   */
   remove: async (id: string) => {
-    const [row] = await db.delete(employees).where(eq(employees.id, id)).returning({ id: employees.id });
-    if (!row) throw notFound('Empregado não encontrado');
+    await db.transaction(async (tx) => {
+      // The lock keeps the employee from being scheduled until this finishes.
+      const [row] = await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, id)).for('update');
+      if (!row) throw notFound('Empregado não encontrado');
+
+      // Closed days have their own frozen copy: a roster left behind does not count.
+      const closedDays = tx.select({ date: teamsPerDayHistory.date }).from(teamsPerDayHistory);
+      const rosters = await tx
+        .select({ date: teamDayEmployees.date })
+        .from(teamDayEmployees)
+        .where(and(eq(teamDayEmployees.employeeId, id), notInArray(teamDayEmployees.date, closedDays)));
+      if (rosters.length) {
+        throw new HttpError(
+          409,
+          `Este empregado está na escala de equipe de ${describeDates(rosters.map((r) => r.date))}. ` +
+            'Retire-o da escala antes de excluir o cadastro.',
+        );
+      }
+
+      const attachedTasks = await tx
+        .select({ date: tasks.date, client: clients.name })
+        .from(taskEmployees)
+        .innerJoin(tasks, eq(tasks.id, taskEmployees.taskId))
+        .leftJoin(clients, eq(clients.id, tasks.clientId))
+        .where(eq(taskEmployees.employeeId, id))
+        .orderBy(asc(tasks.date), asc(tasks.startHour));
+      if (attachedTasks.length) {
+        const list = describeList(attachedTasks.map((t) => `${t.client ?? 'sem cliente'} em ${formatDay(t.date)}`));
+        throw new HttpError(
+          409,
+          `Este empregado está em tarefas: ${list}. Altere ou exclua essas tarefas antes de excluir o cadastro.`,
+        );
+      }
+
+      const recurrences = await tx
+        .select({ type: recurrentTasks.recurrenceType, date: recurrentTasks.date, client: clients.name })
+        .from(recurrentTaskEmployees)
+        .innerJoin(recurrentTasks, eq(recurrentTasks.id, recurrentTaskEmployees.recurrentTaskId))
+        .leftJoin(clients, eq(clients.id, recurrentTasks.clientId))
+        .where(and(eq(recurrentTaskEmployees.employeeId, id), stillRunning()))
+        .orderBy(asc(recurrentTasks.date));
+      if (recurrences.length) {
+        const list = describeList(
+          recurrences.map((r) =>
+            [r.client ?? 'sem cliente', r.type && `(${r.type})`, `desde ${formatDay(r.date)}`].filter(Boolean).join(' '),
+          ),
+        );
+        throw new HttpError(
+          409,
+          `Este empregado está em tarefas recorrentes: ${list}. ` +
+            'Altere ou exclua essas recorrências antes de excluir o cadastro.',
+        );
+      }
+
+      // What is left are closed days and ended recurrences, which no screen shows.
+      await tx.delete(teamDayEmployees).where(eq(teamDayEmployees.employeeId, id));
+      await tx.delete(recurrentTaskEmployees).where(eq(recurrentTaskEmployees.employeeId, id));
+      await tx.delete(employees).where(eq(employees.id, id));
+    });
   },
 };
 
@@ -131,7 +238,10 @@ export const teamRepo = {
   },
 
   remove: async (id: string) => {
-    const [row] = await db.delete(teams).where(eq(teams.id, id)).returning({ id: teams.id });
+    const [row] = await deleteUnused(
+      () => db.delete(teams).where(eq(teams.id, id)).returning({ id: teams.id }),
+      'Equipe possui escalas; exclua essas escalas antes',
+    );
     if (!row) throw notFound('Equipe não encontrada');
   },
 };
@@ -194,7 +304,10 @@ export const taskRepo = {
   },
 
   remove: async (id: string) => {
-    const [row] = await db.delete(tasks).where(eq(tasks.id, id)).returning({ id: tasks.id });
+    const [row] = await db.transaction(async (tx) => {
+      await tx.delete(taskEmployees).where(eq(taskEmployees.taskId, id));
+      return tx.delete(tasks).where(eq(tasks.id, id)).returning({ id: tasks.id });
+    });
     if (!row) throw notFound('Tarefa não encontrada');
   },
 };
@@ -265,10 +378,10 @@ export const recurrentTaskRepo = {
   },
 
   remove: async (id: string) => {
-    const [row] = await db
-      .delete(recurrentTasks)
-      .where(eq(recurrentTasks.id, id))
-      .returning({ id: recurrentTasks.id });
+    const [row] = await db.transaction(async (tx) => {
+      await tx.delete(recurrentTaskEmployees).where(eq(recurrentTaskEmployees.recurrentTaskId, id));
+      return tx.delete(recurrentTasks).where(eq(recurrentTasks.id, id)).returning({ id: recurrentTasks.id });
+    });
     if (!row) throw notFound('Tarefa recorrente não encontrada');
   },
 };

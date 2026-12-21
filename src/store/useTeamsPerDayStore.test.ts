@@ -25,15 +25,10 @@ describe('useTeamsPerDayStore', () => {
     expect(roster().teamMembersByDate['2026-12-10']).toEqual({ 'team-3': [] });
   });
 
-  it('deletes a date and removes an employee from every roster', () => {
+  it('deletes a date', () => {
     roster().replaceAllTeamsPerDay({
       '2026-12-10': { 'team-1': ['e1', 'e2'] },
       '2026-12-11': { 'team-2': ['e2'] },
-    });
-    roster().removeEmployeeFromRosters('e2');
-    expect(roster().teamMembersByDate).toEqual({
-      '2026-12-10': { 'team-1': ['e1'] },
-      '2026-12-11': { 'team-2': [] },
     });
     roster().deleteTeamsPerDay('2026-12-11');
     expect(Object.keys(roster().teamMembersByDate)).toEqual(['2026-12-10']);
@@ -42,7 +37,6 @@ describe('useTeamsPerDayStore', () => {
   it('does not touch the state when nothing changes', () => {
     roster().replaceAllTeamsPerDay({ '2026-12-10': { 'team-1': ['e1'] } });
     const before = roster().teamMembersByDate;
-    roster().removeEmployeeFromRosters('nobody');
     roster().deleteTeamsPerDay('2030-01-01');
     expect(roster().teamMembersByDate).toBe(before);
   });

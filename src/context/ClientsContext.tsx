@@ -10,7 +10,7 @@ export interface ClientsContextType {
   clients: Client[];
   handleSaveClient: (clientData: Omit<Client, 'id'> & { id?: string }) => void;
   handleAddClient: (newClientData: Omit<Client, 'id'>) => void;
-  handleDeleteClient: (id: string) => void;
+  handleDeleteClient: (id: string) => Promise<void>;
 }
 
 const ClientsContext = createContext<ClientsContextType | undefined>(undefined);
@@ -37,9 +37,13 @@ export function ClientsProvider({ children }: { children: React.ReactNode }) {
     addToast('success', 'Cliente Cadastrado', `"${newClient.name}" foi cadastrado com sucesso.`);
   };
 
-  const handleDeleteClient = (id: string) => {
-    useClientStore.getState().deleteClient(id);
-    addToast('info', 'Cliente Removido', 'Cadastro excluído e tarefas associadas foram removidas.');
+  const handleDeleteClient = async (id: string) => {
+    try {
+      await useClientStore.getState().deleteClient(id);
+      addToast('info', 'Cliente Removido', 'Cadastro excluído com sucesso.');
+    } catch (error) {
+      addToast('error', 'Cliente não excluído', error instanceof Error ? error.message : 'Tente novamente.');
+    }
   };
 
   const clients = useClientStore((state) => state.clients);

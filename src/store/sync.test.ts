@@ -162,3 +162,39 @@ it('tells whether a collection has changes not yet on the server', async () => {
   await flushNow();
   expect(hasPendingChanges('clients')).toBe(false);
 });
+
+describe('deletes the server may refuse', () => {
+  beforeEach(() => {
+    useTeamsPerDayStore.getState().replaceAllTeamsPerDay({ '2026-12-10': { 'team-1': ['e1'] } });
+    markAllSynced();
+  });
+
+  it('keeps the employee and the rosters when the server refuses', async () => {
+    respond = () => ({ status: 409, body: { error: 'Este empregado está escalado' } });
+    await expect(useEmployeeStore.getState().deleteEmployee('e1')).rejects.toThrow('Este empregado está escalado');
+    await flushNow();
+    expect(useEmployeeStore.getState().employees).toHaveLength(1);
+    expect(calls).toEqual([{ method: 'DELETE', path: '/api/employees/e1', body: undefined }]);
+  });
+
+  it('saves pending changes before asking, and deletes only once', async () => {
+    useTeamsPerDayStore.getState().setTeamMembers('2026-12-10', 'team-1', []);
+    respond = ({ method }) => ({ status: method === 'DELETE' ? 204 : 200, body: {} });
+    await useEmployeeStore.getState().deleteEmployee('e1');
+    await flushNow();
+    expect(useEmployeeStore.getState().employees).toEqual([]);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'PUT /api/teams-per-day/2026-12-10',
+      'DELETE /api/employees/e1',
+    ]);
+  });
+
+  it('deleting a client leaves every task alone', async () => {
+    useTaskStore.getState().setTasks([task({ id: 't1', clientId: 'c2' }), task({ id: 't2', clientId: null })]);
+    markAllSynced();
+    await useClientStore.getState().deleteClient('c1');
+    await flushNow();
+    expect(useTaskStore.getState().tasks.map((t) => t.id)).toEqual(['t1', 't2']);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /api/clients/c1']);
+  });
+});

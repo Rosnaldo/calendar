@@ -105,7 +105,11 @@ async function main() {
       });
       console.log(`Senha de ${email} alterada.`);
     } else {
-      await db.delete(user).where(eq(user.id, existing.id)); // sessions and account cascade
+      await db.transaction(async (tx) => {
+        await tx.delete(session).where(eq(session.userId, existing.id));
+        await tx.delete(account).where(eq(account.userId, existing.id));
+        await tx.delete(user).where(eq(user.id, existing.id));
+      });
       console.log(`Usuário ${email} removido.`);
     }
   } finally {

@@ -12,7 +12,7 @@ export interface EmployeesContextType {
   employees: Employee[];
   teams: Team[];
   handleSaveEmployee: (employeeData: Omit<Employee, 'id'> & { id?: string }) => void;
-  handleDeleteEmployee: (id: string) => void;
+  handleDeleteEmployee: (id: string) => Promise<void>;
   handleSaveTeamMembers: (teamId: string, employeeIds: string[]) => void;
 }
 
@@ -35,12 +35,13 @@ export function EmployeesProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const handleDeleteEmployee = (id: string) => {
-    useEmployeeStore.getState().deleteEmployee(id);
-
-    useTeamsPerDayStore.getState().removeEmployeeFromRosters(id);
-
-    addToast('info', 'Empregado Removido', 'Cadastro do empregado excluído com sucesso.');
+  const handleDeleteEmployee = async (id: string) => {
+    try {
+      await useEmployeeStore.getState().deleteEmployee(id);
+      addToast('info', 'Empregado Removido', 'Cadastro do empregado excluído com sucesso.');
+    } catch (error) {
+      addToast('error', 'Empregado não excluído', error instanceof Error ? error.message : 'Tente novamente.');
+    }
   };
 
   const handleSaveTeamMembers = (teamId: string, employeeIds: string[]) => {

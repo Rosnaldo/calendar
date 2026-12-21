@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Loader2, AlertTriangle, RotateCcw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useSession } from '../lib/session';
 import type { TeamMembersByDate } from '../context/appHelpers';
 import { exclusionsOf, withExclusions } from '../context/AppContext';
 import { dateConfig } from '../config/dateConfig';
@@ -274,6 +275,7 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
   const { addToast, setConcludedDays, setTodayDate } = useApp();
   const app: AppState = { setConcludedDays, setTodayDate };
   const [ready, setReady] = useState(false);
+  const loggedIn = useSession((s) => s.loggedIn);
 
   // Latest values for the callbacks the sync engine keeps.
   const latest = useRef({ addToast, queries, app });
@@ -300,21 +302,24 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
     });
   }, [queryClient]);
 
-  const allLoaded = queries.every((q) => q.isSuccess);
+  const allLoaded = loggedIn !== undefined && queries.every((q) => q.isSuccess);
 
   useEffect(() => {
     if (ready || !allLoaded) return;
-    hydrate(toServerData(queries.map((q) => q.data)), true, app);
+    // Data saved only in this browser is moved to the server, so visitors (who
+    // cannot save) must leave it where it is.
+    hydrate(toServerData(queries.map((q) => q.data)), loggedIn, app);
     setReady(true);
   });
 
-  // Sync runs while the data is loaded. Tied to an effect (not started once)
+  // Sync runs while the data is loaded, for logged-in users only: what changes in
+  // a visitor's stores (e.g. the auto-close of past days) stays in the browser. Tied to an effect (not started once)
   // so it restarts with the current handlers after a remount or Fast Refresh.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !loggedIn) return;
     syncWithServer();
     return () => stopSync();
-  }, [ready, syncWithServer]);
+  }, [ready, loggedIn, syncWithServer]);
 
   const failed = queries.filter((q) => q.isError);
   if (!ready && failed.length) {

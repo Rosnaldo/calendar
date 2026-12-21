@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CalendarDays, Users, Briefcase } from 'lucide-react';
-import TeamCalendarHeader from './TeamCalendarHeader';
+import AuthButton from './AuthButton';
 
 const NAV_ITEMS = [
   { href: '/', id: 'nav-link-calendar', label: 'Calendário', Icon: CalendarDays },
@@ -15,10 +15,9 @@ export default function Header() {
   const pathname = usePathname();
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-40" id="app-header">
-      <div className="max-w-7xl mx-auto px-6 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        
-        {/* Logo Brand titles */}
-        <TeamCalendarHeader />
+      <div className="max-w-7xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-center gap-2">
+        {/* Same width as the right side, to keep the tabs centered */}
+        <div className="hidden sm:block flex-1" />
 
         {/* Clean Centralized Tab Switcher */}
         <nav className="flex bg-slate-100/80 p-1 rounded-xl gap-1 border border-slate-200/40 select-none self-center">
@@ -42,7 +41,9 @@ export default function Header() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2.5"></div>
+        <div className="sm:flex-1 flex justify-end">
+          <AuthButton />
+        </div>
       </div>
     </header>
   );

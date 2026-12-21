@@ -5,6 +5,7 @@ import { Plus, Phone, Mail, MapPin, Pencil, Trash2 } from 'lucide-react';
 import ClientFormModal from '../components/ClientFormModal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { Client } from '../types';
+import { useCanEdit } from '../lib/session';
 import { SearchInput, matchSearchQuery } from '../components/SearchInput';
 
 export default function ClientsPage() {
@@ -18,6 +19,7 @@ export default function ClientsPage() {
 }
 
 function ClientsPageContent() {
+  const canEdit = useCanEdit();
   const {
     clientSearchQuery,
     setClientSearchQuery,
@@ -128,16 +130,18 @@ function ClientsPageContent() {
               className="w-full sm:w-72"
             />
 
-            <button
-              onClick={() => {
-                setEditingClient(null);
-                setIsClientFormOpen(true);
-              }}
-              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm font-sans shrink-0"
-            >
-              <Plus size={14} />
-              Novo Cliente
-            </button>
+            {canEdit && (
+              <button
+                onClick={() => {
+                  setEditingClient(null);
+                  setIsClientFormOpen(true);
+                }}
+                className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm font-sans shrink-0"
+              >
+                <Plus size={14} />
+                Novo Cliente
+              </button>
+            )}
           </div>
         </div>
 
@@ -160,7 +164,9 @@ function ClientsPageContent() {
                 <th className="py-3.5 px-4 font-semibold font-sans">Nome / Empresa</th>
                 <th className="py-3.5 px-4 font-semibold font-sans">Contato (Fone & E-mail)</th>
                 <th className="py-3.5 px-4 font-semibold font-sans">Endereço de Atendimento</th>
-                <th className="py-3.5 px-4 font-semibold text-center w-28 font-sans">Ações</th>
+                {canEdit && (
+                  <th className="py-3.5 px-4 font-semibold text-center w-28 font-sans">Ações</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm font-sans">
@@ -179,7 +185,7 @@ function ClientsPageContent() {
                         <div className="flex flex-col items-center gap-1.5 py-4">
                           <span className="text-xl">🔍</span>
                           <p className="font-semibold text-slate-700">Nenhum cliente encontrado com o filtro "{clientSearchQuery}"</p>
-                          <p className="text-[10px] text-slate-400">Tente buscar por outro termo ou cadastre um novo cliente.</p>
+                          <p className="text-[10px] text-slate-400">Tente buscar por outro termo{canEdit && " ou cadastre um novo cliente"}.</p>
                         </div>
                       </td>
                     </tr>
@@ -232,27 +238,29 @@ function ClientsPageContent() {
                         <span className="text-slate-400 italic">Não informado</span>
                       )}
                     </td>
-                    <td className="py-4 px-4 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() => {
-                            setEditingClient(client);
-                            setIsClientFormOpen(true);
-                          }}
-                          className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition cursor-pointer"
-                          title="Editar Cadastro"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          onClick={() => setDeleteTargetClient(client)}
-                          className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                          title="Excluir Cadastro"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
+                    {canEdit && (
+                      <td className="py-4 px-4 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              setEditingClient(client);
+                              setIsClientFormOpen(true);
+                            }}
+                            className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition cursor-pointer"
+                            title="Editar Cadastro"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            onClick={() => setDeleteTargetClient(client)}
+                            className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                            title="Excluir Cadastro"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ));
               })()}

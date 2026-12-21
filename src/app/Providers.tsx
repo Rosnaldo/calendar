@@ -1,10 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppProvider } from '../context/AppContext';
 import { TeamProvider } from '../context/TeamContext';
 import Layout from '../components/Layout';
+import SessionExpiredModal from '../components/SessionExpiredModal';
+import { authClient } from '../lib/authClient';
+import { useSession } from '../lib/session';
 import DataLoader from './DataLoader';
 
 function createQueryClient() {
@@ -27,6 +30,14 @@ function createQueryClient() {
 export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(createQueryClient);
 
+  // Also renews the session cookie when due. On failure: visitor (view only).
+  useEffect(() => {
+    authClient
+      .getSession()
+      .then(({ data }) => useSession.setState({ loggedIn: !!data }))
+      .catch(() => useSession.setState({ loggedIn: false }));
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <AppProvider>
@@ -36,6 +47,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
           </Layout>
         </TeamProvider>
       </AppProvider>
+      <SessionExpiredModal />
     </QueryClientProvider>
   );
 }

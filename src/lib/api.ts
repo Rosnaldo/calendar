@@ -1,3 +1,5 @@
+import { requestLogin } from './session';
+
 /** Error carrying the API's `{ error }` message and HTTP status. */
 export class ApiError extends Error {
   constructor(
@@ -32,17 +34,27 @@ async function errorFrom(res: Response, fallback: string): Promise<ApiError> {
   return new ApiError(res.status, message);
 }
 
-/** POST / PUT / PATCH / DELETE with a JSON body. Returns the parsed response, or undefined for 204. */
+/**
+ * POST / PUT / PATCH / DELETE with a JSON body. Returns the parsed response, or undefined for 204.
+ * If the session has expired, waits for the user to log in again and repeats
+ * the request, so changes being saved in the background are not lost.
+ */
 export async function apiSend<T = unknown>(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const send = () =>
+    fetch(path, {
+      method,
+      headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  let res = await send();
+  while (res.status === 401) {
+    await requestLogin();
+    res = await send();
+  }
   if (!res.ok) throw await errorFrom(res, `Erro ${res.status} em ${method} ${path}`);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }

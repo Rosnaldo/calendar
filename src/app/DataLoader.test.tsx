@@ -7,6 +7,7 @@ import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { useTeamStore } from '../store/useTeamStore';
 import DataLoader from './DataLoader';
+import { useSession } from '../lib/session';
 
 const api: Record<string, unknown> = {
   '/api/teams': [
@@ -76,6 +77,8 @@ function renderLoader() {
   );
 }
 
+beforeEach(() => useSession.setState({ loggedIn: true }));
+
 describe('DataLoader', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -142,6 +145,20 @@ describe('DataLoader', () => {
     await waitFor(() =>
       expect(writes.sort()).toEqual(['PATCH /api/recurrent-tasks/r1', 'PUT /api/teams-per-day/2026-08-01']),
     );
+  });
+
+  it('sends nothing for visitors and keeps the data saved only in their browser', async () => {
+    useSession.setState({ loggedIn: false });
+    const legacy = JSON.stringify({ '2026-08-01': { 'team-a': ['emp-2'] } });
+    localStorage.setItem('team_calendar_members_by_date_v2', legacy);
+    mockFetch();
+
+    renderLoader();
+    await screen.findByTestId('probe');
+    useClientStore.getState().addClient({ name: 'Visitante' });
+    await new Promise((r) => setTimeout(r, 600)); // longer than the sync delay
+    expect(writes).toEqual([]);
+    expect(localStorage.getItem('team_calendar_members_by_date_v2')).toBe(legacy);
   });
 
   it('shows the API error and does not render the page', async () => {

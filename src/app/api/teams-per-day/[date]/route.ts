@@ -1,6 +1,7 @@
+import { requireLogin } from '@/src/server/requireLogin';
 import { teamsPerDayRoutes } from '@/src/server/teamsPerDay';
 
 export const GET = teamsPerDayRoutes.item.GET;
-export const PUT = teamsPerDayRoutes.item.PUT;
-export const PATCH = teamsPerDayRoutes.item.PATCH;
-export const DELETE = teamsPerDayRoutes.item.DELETE;
+export const PUT = requireLogin(teamsPerDayRoutes.item.PUT);
+export const PATCH = requireLogin(teamsPerDayRoutes.item.PATCH);
+export const DELETE = requireLogin(teamsPerDayRoutes.item.DELETE);

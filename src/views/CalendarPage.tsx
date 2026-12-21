@@ -20,6 +20,7 @@ import {
   Calendar as CalendarIcon,
   Clock,
 } from 'lucide-react';
+import { useCanEdit } from '../lib/session';
 import { dateConfig } from '../config/dateConfig';
 import {
   getTimeSlots,
@@ -410,7 +411,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const is30Min = task.duration === 0.5;
   const clientObj = task.clientId ? clients.find(c => c.id === task.clientId) : null;
   const clientName = clientObj ? clientObj.name : 'Limpeza de Residência';
-  const isReadOnly = isPastDay || isDayConcluded;
+  const canEdit = useCanEdit();
+  const isReadOnly = isPastDay || isDayConcluded || !canEdit;
 
   const cardRect = cardRef.current?.getBoundingClientRect();
   const tooltipHeight = tooltipRef.current?.offsetHeight || 340;
@@ -481,7 +483,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         onTouchEnd={isReadOnly ? undefined : handleTouchEndCard}
         onTouchCancel={isReadOnly ? undefined : handleTouchEndCard}
         onClick={() => {
-          if (justResizedTaskIdRef.current === task.id) {
+          // Visitors see the details on hover/tap; the click opens the edit form.
+          if (!canEdit || justResizedTaskIdRef.current === task.id) {
             return;
           }
           triggerEditTask(task);
@@ -555,7 +558,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
       onTouchEnd={isReadOnly ? undefined : handleTouchEndCard}
       onTouchCancel={isReadOnly ? undefined : handleTouchEndCard}
       onClick={() => {
-        if (justResizedTaskIdRef.current === task.id) {
+        // Visitors see the details on hover/tap; the click opens the edit form.
+        if (!canEdit || justResizedTaskIdRef.current === task.id) {
           return;
         }
         triggerEditTask(task);
@@ -850,7 +854,9 @@ function CalendarPageContent() {
 
 
 
-  const isReadOnly = isPastDay || isDayConcluded;
+  const canEdit = useCanEdit();
+  const isReadOnly = isPastDay || isDayConcluded || !canEdit;
+  const isRosterLocked = isPastDay || !canEdit;
 
   // Store monitor and copy/download state
   const storeTasks = useTaskStore((state) => state.tasks);
@@ -1183,7 +1189,7 @@ function CalendarPageContent() {
             <div>
               <h3 className="font-bold text-slate-800 text-sm tracking-tight font-sans flex flex-wrap items-center gap-2">
                 <span>Agenda de Alocações</span>
-                {isReadOnly && (
+                {(isPastDay || isDayConcluded) && (
                   <span className="inline-flex items-center gap-2 font-bold text-emerald-700">
                     <span className="text-slate-300 font-normal">|</span>
                     <span>Histórico Consolidado</span>
@@ -1333,18 +1339,18 @@ function CalendarPageContent() {
                       return (
                         <div
                           key={`team-employees-${team.id}`}
-                          onClick={isPastDay ? undefined : () => setActiveTeamForMembers(team)}
+                          onClick={isRosterLocked ? undefined : () => setActiveTeamForMembers(team)}
                           className={`sticky top-[50px] bg-slate-50 border-b-2 border-r border-slate-200 px-2 py-1 z-30 select-none flex items-center justify-center transition duration-150 text-center min-h-[48px] overflow-hidden ${
-                            isPastDay ? 'cursor-default opacity-85' : 'cursor-pointer hover:bg-slate-100/80'
+                            isRosterLocked ? 'cursor-default opacity-85' : 'cursor-pointer hover:bg-slate-100/80'
                           }`}
                           style={{
                             gridRow: '2',
                             gridColumn: `${idx + 2}`,
                           }}
-                          title={isPastDay ? "Escala concluída e bloqueada para edição" : "Clique para gerenciar integrantes"}
+                          title={isPastDay ? "Escala concluída e bloqueada para edição" : canEdit ? "Clique para gerenciar integrantes" : undefined}
                         >
                           {assignedEmployees.length === 0 ? (
-                            isPastDay ? (
+                            isRosterLocked ? (
                               <span className="text-[10px] text-slate-400 font-bold font-sans">
                                 Sem Integrantes
                               </span>
@@ -1516,6 +1522,7 @@ function CalendarPageContent() {
               </div>
 
               {/* Botões de Ação do Referencial */}
+              {canEdit && (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={convertTodayToHistory}
@@ -1526,6 +1533,7 @@ function CalendarPageContent() {
                   <span>Converter Hoje em Histórico e Avançar Dia</span>
                 </button>
               </div>
+              )}
             </div>
 
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">

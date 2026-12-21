@@ -7,6 +7,9 @@ import { useEmployeeStore } from '../store/useEmployeeStore';
 import { useTeamStore } from '../store/useTeamStore';
 import { useAppDayStore } from '../store/useAppDayStore';
 import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
+import { useSession } from '../lib/session';
+
+beforeEach(() => useSession.setState({ loggedIn: true }));
 
 describe('HistoricalTaskModal - Edição de historicalTask', () => {
   const historicalDate = '2026-06-25';

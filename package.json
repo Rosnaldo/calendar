@@ -14,10 +14,13 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "user": "tsx scripts/user.ts"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.31",
     "@tanstack/react-query": "^5.108.6",
+    "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",

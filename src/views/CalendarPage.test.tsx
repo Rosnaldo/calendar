@@ -4,6 +4,7 @@ import { buildTask, buildRecurrentTask } from '../utils';
 import { useApp } from '../context/AppContext';
 import { useTaskStore } from '../store/useTaskStore';
 import { Weekday } from '../types';
+import { useSession } from '../lib/session';
 
 // Mock the custom context hook
 jest.mock('../context/AppContext', () => ({
@@ -14,6 +15,8 @@ jest.mock('../context/AppContext', () => ({
 jest.mock('../store/useTaskStore', () => ({
   useTaskStore: jest.fn(),
 }));
+
+beforeEach(() => useSession.setState({ loggedIn: true }));
 
 describe('CalendarPage - Teste de Renderização do Calendário com Mock Builders', () => {
   const mockTasks = [

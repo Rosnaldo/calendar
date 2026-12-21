@@ -2,6 +2,9 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { AppProvider } from '../context/AppContext';
 import ClientsPage from './ClientsPage';
 import { useClientStore } from '../store/useClientStore';
+import { useSession } from '../lib/session';
+
+beforeEach(() => useSession.setState({ loggedIn: true }));
 
 describe('ClientsPage - Criação de Novo Cliente', () => {
   beforeEach(() => {
@@ -60,5 +63,16 @@ describe('ClientsPage - Criação de Novo Cliente', () => {
 
     expect(screen.getByText('Maria da Silva')).toBeInTheDocument();
     expect(screen.queryByText(/Nenhum cliente encontrado/i)).not.toBeInTheDocument();
+  });
+
+  it('esconde as ações de edição para visitantes', () => {
+    useSession.setState({ loggedIn: false });
+    render(
+      <AppProvider>
+        <ClientsPage />
+      </AppProvider>
+    );
+    expect(screen.queryByRole('button', { name: /Novo Cliente/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Ações')).not.toBeInTheDocument();
   });
 });

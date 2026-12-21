@@ -15,6 +15,8 @@ function createAuth() {
       provider: 'pg',
       schema: { user, session, account, verification, rateLimit },
     }),
+    // The neon_auth tables have uuid ids, made by the database.
+    advanced: { database: { generateId: 'uuid' } },
     trustedOrigins: ownOrigins,
     socialProviders: {
       google: {

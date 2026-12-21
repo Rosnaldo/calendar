@@ -57,6 +57,13 @@
       "when": 1797879766832,
       "tag": "0007_team_day_employees_history",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797885093012,
+      "tag": "0008_auth_neon_schema",
+      "breakpoints": true
     }
   ]
 }

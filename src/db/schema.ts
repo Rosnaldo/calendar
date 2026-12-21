@@ -7,12 +7,14 @@ import {
   index,
   integer,
   jsonb,
+  pgSchema,
   pgTable,
   primaryKey,
   real,
   text,
   timestamp,
   unique,
+  uuid,
 } from 'drizzle-orm/pg-core';
 import type { Employee, ExclusionRule, SubstitutionRule } from '../types';
 
@@ -221,69 +223,83 @@ export const teamDayEmployeesHistory = pgTable(
 );
 
 // ---- Authentication (Better Auth) --------------------------------------------
-// Property names and columns follow Better Auth's core schema; src/server/auth.ts
-// maps these tables. People who log in, unrelated to `employees`.
+// In the `neon_auth` schema, where Neon Auth keeps its users: someone added in
+// the Neon Auth dashboard can log in here. Same layout as Neon Auth's tables
+// (camelCase columns, uuid ids made by the database), so src/server/auth.ts sets
+// generateId: 'uuid'. On prod Neon Auth created these tables; locally migration
+// 0008 does. People who log in, unrelated to `employees`.
 // Sessions and accounts are the only rows deleted by cascade (with their user).
-export const user = pgTable('user', {
-  id: text('id').primaryKey(),
+export const neonAuth = pgSchema('neon_auth');
+
+const authId = () => uuid('id').primaryKey().defaultRandom();
+const authTimestamps = {
+  createdAt: timestamp('createdAt', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updatedAt', { withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+};
+
+export const user = neonAuth.table('user', {
+  id: authId(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').default(false).notNull(),
+  emailVerified: boolean('emailVerified').default(false).notNull(),
   image: text('image'),
-  ...timestamps,
+  ...authTimestamps,
 });
 
-export const session = pgTable(
+export const session = neonAuth.table(
   'session',
   {
-    id: text('id').primaryKey(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    id: authId(),
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
     token: text('token').notNull().unique(),
-    ipAddress: text('ip_address'),
-    userAgent: text('user_agent'),
-    userId: text('user_id')
+    ipAddress: text('ipAddress'),
+    userAgent: text('userAgent'),
+    userId: uuid('userId')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    ...timestamps,
+    ...authTimestamps,
   },
   (t) => [index('session_user_idx').on(t.userId)],
 );
 
-/** Login methods of a user; the password hash is here (providerId "credential"). */
-export const account = pgTable(
+/** Login methods of a user (the Google account, linked on the first login). */
+export const account = neonAuth.table(
   'account',
   {
-    id: text('id').primaryKey(),
-    accountId: text('account_id').notNull(),
-    providerId: text('provider_id').notNull(),
-    userId: text('user_id')
+    id: authId(),
+    accountId: text('accountId').notNull(),
+    providerId: text('providerId').notNull(),
+    userId: uuid('userId')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    accessToken: text('access_token'),
-    refreshToken: text('refresh_token'),
-    idToken: text('id_token'),
-    accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
-    refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+    accessToken: text('accessToken'),
+    refreshToken: text('refreshToken'),
+    idToken: text('idToken'),
+    accessTokenExpiresAt: timestamp('accessTokenExpiresAt', { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp('refreshTokenExpiresAt', { withTimezone: true }),
     scope: text('scope'),
     password: text('password'),
-    ...timestamps,
+    ...authTimestamps,
   },
   (t) => [index('account_user_idx').on(t.userId)],
 );
 
-export const verification = pgTable(
+export const verification = neonAuth.table(
   'verification',
   {
-    id: text('id').primaryKey(),
+    id: authId(),
     identifier: text('identifier').notNull(),
     value: text('value').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    ...timestamps,
+    expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+    ...authTimestamps,
   },
   (t) => [index('verification_identifier_idx').on(t.identifier)],
 );
 
-/** Login attempts per IP, shared by all serverless instances. */
+/** Login attempts per IP, shared by all serverless instances. Ours, so in `public`. */
 export const rateLimit = pgTable('rate_limit', {
   id: text('id').primaryKey(),
   key: text('key').notNull().unique(),

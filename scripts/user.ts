@@ -1,6 +1,6 @@
 /**
  * Manages who can log in with Google (other Google accounts are refused).
- *   npm run user -- list
+ *   npm run user -- list                                 (same table as the Neon Auth dashboard)
  *   npm run user -- create ana@gmail.com "Ana Souza"     (the e-mail of the Google account)
  *   npm run user -- remove ana@gmail.com                 (also ends the user's sessions)
  *
@@ -44,7 +44,7 @@ async function main() {
       if (!name?.trim()) throw new Error('Informe o nome: npm run user -- create <email> "<nome>"');
       if (existing) throw new Error(`Já existe um usuário com o e-mail ${email}`);
       // emailVerified: required to link the Google account on the first login.
-      await db.insert(user).values({ id: crypto.randomUUID(), email, name: name.trim(), emailVerified: true });
+      await db.insert(user).values({ email, name: name.trim(), emailVerified: true });
       console.log(`Usuário ${email} criado. O acesso é pela conta Google desse e-mail.`);
       return;
     }

@@ -16,6 +16,7 @@ import {
   getInitialTeamMembersMapping,
   resolveTeamMembersForDate,
   resolveTaskName,
+  employeesOnTask,
   pushToast,
 } from './appHelpers';
 
@@ -272,7 +273,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           date: selectedDate,
           isRecurrent: !!rTask.isRecurrent,
           recurrenceType: rTask.recurrenceType || undefined,
-        } as TaskHistory; // employees may be absent for recurrent tasks; resolved later from the team
+          employees: employeesOnTask(t, teamMembersByDate[selectedDate]?.[t.teamId ?? ''] ?? [], employees),
+        } as TaskHistory;
       });
 
       setHistoricalTasks(prev => {

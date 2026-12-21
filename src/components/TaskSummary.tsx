@@ -63,7 +63,7 @@ export default function TaskSummary({
 
   const resolvedEmployees = propEmployees !== undefined
     ? propEmployees
-    : (task && !(task as any).isRecurrent && !(task as any).recurrentTaskId
+    : (task && !(task as any).isRecurrent
         ? (task as Task).employees || []
         : []);
 

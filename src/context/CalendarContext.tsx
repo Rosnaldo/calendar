@@ -231,7 +231,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
           return t as Task;
         }
       } else {
-        const isRec = (t as any).isRecurrent || !!t.recurrentTaskId;
+        const isRec = (t as any).isRecurrent;
         const taskEmployees = getTaskEmployees(t);
         if (!isRec && taskEmployees && taskEmployees.length > 0) {
           return t as Task;
@@ -316,7 +316,14 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     const destinationTeam = teamId;
 
     if (!(draggingTask as RecurrentTask).isRecurrent) {
-      const updatedTask = { ...draggingTask, teamId: destinationTeam, startHour: destinationHour };
+      // Employees chosen in another team do not come along: the task gets the new team's.
+      const changesTeam = draggingTask.teamId !== destinationTeam;
+      const updatedTask = {
+        ...draggingTask,
+        teamId: destinationTeam,
+        startHour: destinationHour,
+        employees: changesTeam ? [] : draggingTask.employees,
+      };
       let taskEmployees = updatedTask.employees || [];
       if ((!updatedTask.employees || updatedTask.employees.length === 0) && destinationTeam) {
         const empIds = getTeamMembersForDate(selectedDate, destinationTeam);
@@ -345,7 +352,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
         if (overlapsInTime) {
           let existingEmployees: Employee[] = [];
           if (existingTask.teamId) {
-            const isRec = (existingTask as any).isRecurrent || !!existingTask.recurrentTaskId;
+            const isRec = (existingTask as any).isRecurrent;
             const ownEmployees = getTaskEmployees(existingTask);
             if (!isRec && ownEmployees && ownEmployees.length > 0) {
               existingEmployees = ownEmployees;
@@ -376,7 +383,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
       setTasks((prev) =>
         prev.map((t) =>
           t.id === draggingTask.id
-            ? { ...t, teamId: destinationTeam, startHour: destinationHour }
+            ? { ...t, teamId: destinationTeam, startHour: destinationHour, ...(changesTeam ? { employees: [] } : {}) }
             : t
         )
       );
@@ -602,7 +609,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
           if (overlapsInTime) {
             let existingEmployees: Employee[] = [];
             if (existingTask.teamId) {
-              const isRec = (existingTask as any).isRecurrent || !!existingTask.recurrentTaskId;
+              const isRec = (existingTask as any).isRecurrent;
               const ownEmployees = getTaskEmployees(existingTask);
               if (!isRec && ownEmployees && ownEmployees.length > 0) {
                 existingEmployees = ownEmployees;

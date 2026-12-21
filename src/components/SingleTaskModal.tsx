@@ -47,7 +47,7 @@ export default function SingleTaskModal({
   const [clientNotes, setClientNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+  const [chosenEmployeeIds, setChosenEmployeeIds] = useState<string[]>([]);
 
   // Sync state with selected/edited task details or default values
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function SingleTaskModal({
         setStartHour(task.startHour);
         setDuration(task.duration || 1.0);
         setClientNotes(task.clientNotes || '');
-        setSelectedEmployeeIds((task.employees || []).map(e => e.id));
+        setChosenEmployeeIds((task.employees || []).map(e => e.id));
       } else {
         setClientId('none');
         setTeamId(defaultTeamId || 'unassigned');
@@ -67,7 +67,7 @@ export default function SingleTaskModal({
         setStartHour(defaultHour);
         setDuration(1.0);
         setClientNotes('');
-        setSelectedEmployeeIds([]);
+        setChosenEmployeeIds([]);
       }
       setErrorMsg(null);
       setIsConfirmingDelete(false);
@@ -80,6 +80,8 @@ export default function SingleTaskModal({
     : [];
 
   const availableEmployees = employees.filter(e => teamEmployeeIds.includes(e.id));
+  // Only employees of the current team and date count (none without a team).
+  const selectedEmployeeIds = chosenEmployeeIds.filter((id) => teamEmployeeIds.includes(id));
 
   // Find all other tasks on the same date that overlap with the current startHour and duration
   const startA = startHour;
@@ -105,7 +107,7 @@ export default function SingleTaskModal({
   overlappingTasks.forEach(ot => {
     let otEmployees: Employee[] = [];
     if (ot.teamId) {
-      const isRec = (ot as any).isRecurrent || !!ot.recurrentTaskId;
+      const isRec = (ot as any).isRecurrent;
       if (!isRec && ot.employees && ot.employees.length > 0) {
         otEmployees = ot.employees;
       } else {
@@ -118,16 +120,6 @@ export default function SingleTaskModal({
     });
   });
 
-  useEffect(() => {
-    if (isOpen) {
-      if (teamId === 'unassigned') {
-        setSelectedEmployeeIds([]);
-      } else {
-        setSelectedEmployeeIds(prev => prev.filter(id => teamEmployeeIds.includes(id)));
-      }
-    }
-  }, [teamId, date, teamEmployeeIds.join(','), isOpen]);
-
   if (!isOpen) return null;
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -135,6 +127,17 @@ export default function SingleTaskModal({
 
     if (clientId === 'none') {
       setErrorMsg('Por favor, selecione o cliente residencial para o serviço.');
+      return;
+    }
+
+    // Without a choice the task gets the whole team, which is not what someone
+    // who unselected every employee expects.
+    const unselectedAll =
+      selectedEmployeeIds.length === 0 &&
+      task?.teamId === teamId &&
+      (task?.employees ?? []).some((e) => teamEmployeeIds.includes(e.id));
+    if (unselectedAll) {
+      setErrorMsg('Selecione pelo menos um funcionário da equipe para esta tarefa.');
       return;
     }
 
@@ -325,9 +328,9 @@ export default function SingleTaskModal({
                           disabled={readOnly || isBusy}
                           onClick={() => {
                             if (isSelected) {
-                              setSelectedEmployeeIds(prev => prev.filter(id => id !== emp.id));
+                              setChosenEmployeeIds(prev => prev.filter(id => id !== emp.id));
                             } else {
-                              setSelectedEmployeeIds(prev => [...prev, emp.id]);
+                              setChosenEmployeeIds(prev => [...prev, emp.id]);
                             }
                           }}
                           className={`flex items-center gap-2 px-3 py-2 border rounded-xl text-xs font-semibold transition cursor-pointer text-left ${

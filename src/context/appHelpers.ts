@@ -1,5 +1,5 @@
 import React from 'react';
-import { Client, Task, Team, TeamDayEmployeesHistory, ToastLog } from '../types';
+import type { AnyTask, Client, Employee, RecurrentTask, Task, Team, TeamDayEmployeesHistory, ToastLog } from '../types';
 import { INITIAL_TEAMS, INITIAL_TEAM_DAY_EMPLOYEES } from '../utils';
 import { dateConfig } from '../config/dateConfig';
 
@@ -83,6 +83,16 @@ export function resolveTeamMembersForDate(
     }
   }
   return teamMembersByDate[date]?.[teamId] ?? [];
+}
+
+/**
+ * Who works on a live task: the employees chosen for it (one-off and
+ * substitution tasks) or, without a choice, its whole team on that day.
+ */
+export function employeesOnTask(task: AnyTask, teamMemberIds: string[], employees: Employee[]): Employee[] {
+  if (!task.teamId) return [];
+  if (!(task as RecurrentTask).isRecurrent && task.employees?.length) return task.employees;
+  return teamMemberIds.flatMap((id) => employees.find((e) => e.id === id) ?? []);
 }
 
 export function resolveTaskName(t: Partial<Task> | null, clients: Client[]): string {

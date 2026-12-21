@@ -147,7 +147,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     }
 
     const assignedTeamId = taskData.teamId;
-    const isRec = taskData.isRecurrent || !!taskData.recurrentTaskId;
+    const isRec = taskData.isRecurrent;
     let taskEmployees: Employee[] = taskData.employees || [];
 
     if (isRec) {
@@ -186,7 +186,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         // Resolve existingTask employees
         let existingEmployees: Employee[] = [];
         if (existingTask.teamId) {
-          const isRecExisting = (existingTask as any).isRecurrent || !!existingTask.recurrentTaskId;
+          const isRecExisting = (existingTask as any).isRecurrent;
           if (!isRecExisting && existingTask.employees && existingTask.employees.length > 0) {
             existingEmployees = existingTask.employees;
           } else {
@@ -207,10 +207,16 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    // A substitution with its whole team is stored without employees, so it
+    // follows later changes to the day's schedule, like its recurrence.
+    const teamIds = assignedTeamId ? getTeamMembersForDate(taskData.date, assignedTeamId) : [];
+    const hasWholeTeam =
+      taskEmployees.length === teamIds.length && taskEmployees.every((e) => teamIds.includes(e.id));
+
     const savedTask: Task = {
       ...taskData,
       id: finalTaskId,
-      employees: taskEmployees,
+      employees: taskData.isSubstitutionTask && hasWholeTeam ? [] : taskEmployees,
     };
 
     if (isEditing) {
@@ -255,8 +261,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           if (t.isSubstitutionTask && t.recurrentTaskId === savedTask.id) {
             const sub = (savedTask as RecurrentTask).exceptions?.substitutions?.find(s => s.originalDate === t.originalDate);
             if (sub) {
-              const subEmpIds = savedTask.teamId ? getTeamMembersForDate(sub.newDate, savedTask.teamId) : [];
-              const subEmps = subEmpIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
               return {
                 ...t,
                 teamId: savedTask.teamId,
@@ -265,7 +269,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 duration: savedTask.duration,
                 clientId: savedTask.clientId,
                 clientNotes: savedTask.clientNotes,
-                employees: subEmps,
+                // Employees chosen for this day only hold for the same team and date.
+                employees: t.teamId === savedTask.teamId && t.date === sub.newDate ? t.employees : [],
               } as Task;
             }
           }
@@ -281,8 +286,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             if (!exists) {
               const newSubId = `substitution-${savedTask.id}-${sub.originalDate}-${Math.random().toString(36).substr(2, 5)}`;
               sub.taskId = newSubId;
-              const subEmpIds = savedTask.teamId ? getTeamMembersForDate(sub.newDate, savedTask.teamId) : [];
-              const subEmps = subEmpIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
               finalTasks.push({
                 id: newSubId,
                 teamId: savedTask.teamId,
@@ -295,7 +298,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 recurrentTaskId: savedTask.id,
                 originalDate: sub.originalDate,
                 isRecurrent: false,
-                employees: subEmps,
+                employees: [], // the whole team of the day
               } as Task);
             } else {
               const existingTask = finalTasks.find(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.originalDate);
@@ -348,8 +351,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             } else {
               const newSubId = `substitution-${savedTask.id}-${sub.originalDate}-${Math.random().toString(36).substr(2, 5)}`;
               sub.taskId = newSubId;
-              const subEmpIds = savedTask.teamId ? getTeamMembersForDate(sub.newDate, savedTask.teamId) : [];
-              const subEmps = subEmpIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
               nextTasks.push({
                 id: newSubId,
                 teamId: savedTask.teamId,
@@ -362,7 +363,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 recurrentTaskId: savedTask.id,
                 originalDate: sub.originalDate,
                 isRecurrent: false,
-                employees: subEmps,
+                employees: [], // the whole team of the day
               } as Task);
             }
           });
@@ -482,8 +483,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
       if (choice === 'single') {
         if (!(task as RecurrentTask).isRecurrent) {
-          let taskEmployees = task.employees || [];
-          if ((!task.employees || task.employees.length === 0) && assignedTeamId) {
+          // Employees chosen in another team do not come along.
+          const ownEmployees = (task.teamId === assignedTeamId && task.employees) || [];
+          let taskEmployees = ownEmployees;
+          if (ownEmployees.length === 0 && assignedTeamId) {
             const empIds = getTeamMembersForDate(selectedDate, assignedTeamId);
             taskEmployees = empIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
           }
@@ -507,7 +510,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             if (overlapsInTime) {
               let existingEmployees: Employee[] = [];
               if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent || !!existingTask.recurrentTaskId;
+                const isRec = (existingTask as any).isRecurrent;
                 if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
                   existingEmployees = existingTask.employees;
                 } else {
@@ -542,7 +545,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
           setTasks((prev) =>
             prev.map((t) =>
-              t.id === task.id ? { ...t, teamId: assignedTeamId, startHour: hour } : t
+              t.id === task.id ? { ...t, teamId: assignedTeamId, startHour: hour, employees: ownEmployees } : t
             )
           );
           addToast('success', 'Tarefa Reagendada', `"${getTaskName(task)}" foi atualizada.`);
@@ -574,7 +577,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             if (overlapsInTime) {
               let existingEmployees: Employee[] = [];
               if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent || !!existingTask.recurrentTaskId;
+                const isRec = (existingTask as any).isRecurrent;
                 if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
                   existingEmployees = existingTask.employees;
                 } else {
@@ -635,7 +638,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
               recurrentTaskId: task.id,
               originalDate,
               isRecurrent: false,
-              employees: repEmps,
+              employees: [], // the whole team of the day
             };
 
             return [...updated, replacement];
@@ -685,7 +688,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             if (overlapsInTime) {
               let existingEmployees: Employee[] = [];
               if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent || !!existingTask.recurrentTaskId;
+                const isRec = (existingTask as any).isRecurrent;
                 if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
                   existingEmployees = existingTask.employees;
                 } else {
@@ -750,7 +753,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             if (overlapsInTime) {
               let existingEmployees: Employee[] = [];
               if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent || !!existingTask.recurrentTaskId;
+                const isRec = (existingTask as any).isRecurrent;
                 if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
                   existingEmployees = existingTask.employees;
                 } else {
@@ -811,7 +814,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
               recurrentTaskId: task.id,
               originalDate,
               isRecurrent: false,
-              employees: repEmps,
+              employees: [], // the whole team of the day
             };
 
             return [...updated, replacement];

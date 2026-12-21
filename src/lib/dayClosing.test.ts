@@ -36,7 +36,7 @@ describe('buildDayClosing', () => {
   it('archives one-off tasks and recurrent occurrences of the day, with the roster employees', () => {
     const result = buildDayClosing({
       date,
-      tasks: [task(), task({ id: 't2', date: '2026-12-08' })],
+      tasks: [task({ employees: [] }), task({ id: 't2', date: '2026-12-08' })],
       recurrentTasks: [weekly(), weekly({ id: 'r2', recurrenceWeekdays: [Weekday.Tuesday] })],
       teams,
       roster: { date, teams: [{ slug: 'equipe-1', employees: [ana] }] },
@@ -54,19 +54,15 @@ describe('buildDayClosing', () => {
     ]);
   });
 
-  it('keeps a task\'s own employees when its team has no roster that day', () => {
-    const { history } = buildDayClosing({ date, tasks: [task()], recurrentTasks: [], teams });
-    expect(history[0].employees).toEqual([bia]);
-  });
-
-  it('uses only the roster for recurrences and their substitutions', () => {
+  it('keeps the employees chosen for one-off and substitution tasks; recurrences use the roster', () => {
     const { history } = buildDayClosing({
       date,
-      tasks: [task({ recurrentTaskId: 'r9', isSubstitutionTask: true })],
-      recurrentTasks: [weekly({ employees: [bia] })],
+      tasks: [task(), task({ id: 's1', recurrentTaskId: 'r9', isSubstitutionTask: true })],
+      recurrentTasks: [weekly({ teamId: 'team-1', employees: [bia] })],
       teams,
+      roster: { date, teams: [{ slug: 'equipe-1', employees: [ana, bia] }] },
     });
-    expect(history.map((h) => h.employees)).toEqual([[], []]);
+    expect(history.map((h) => h.employees)).toEqual([[bia], [bia], [ana, bia]]);
   });
 
   it('skips excluded and substituted occurrences', () => {

@@ -43,7 +43,7 @@ export default function HistoricalTaskModal({
   const [clientNotes, setClientNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+  const [chosenEmployeeIds, setChosenEmployeeIds] = useState<string[]>([]);
 
   // Sync state with selected historical task
   useEffect(() => {
@@ -54,7 +54,7 @@ export default function HistoricalTaskModal({
       setStartHour(task.startHour);
       setDuration(task.duration || 1.0);
       setClientNotes(task.clientNotes || '');
-      setSelectedEmployeeIds((task.employees || []).map((e) => e.id));
+      setChosenEmployeeIds((task.employees || []).map((e) => e.id));
       setErrorMsg(null);
       setIsConfirmingDelete(false);
     }
@@ -77,6 +77,8 @@ export default function HistoricalTaskModal({
   );
 
   const availableEmployees = employees.filter((e) => teamEmployeeIds.includes(e.id));
+  // Only employees of the current team and date count (none without a team).
+  const selectedEmployeeIds = chosenEmployeeIds.filter((id) => teamEmployeeIds.includes(id));
 
   // Find all other historical tasks on the same date that overlap with the current startHour and duration
   const startA = startHour;
@@ -109,16 +111,6 @@ export default function HistoricalTaskModal({
       busyEmployeeIds.add(emp.id);
     });
   });
-
-  useEffect(() => {
-    if (isOpen) {
-      if (teamId === 'unassigned') {
-        setSelectedEmployeeIds([]);
-      } else {
-        setSelectedEmployeeIds((prev) => prev.filter((id) => teamEmployeeIds.includes(id)));
-      }
-    }
-  }, [teamId, date, teamEmployeeIds.join(','), isOpen]);
 
   if (!isOpen || !task) return null;
 
@@ -302,9 +294,9 @@ export default function HistoricalTaskModal({
                           disabled={isBusy}
                           onClick={() => {
                             if (isSelected) {
-                              setSelectedEmployeeIds((prev) => prev.filter((id) => id !== emp.id));
+                              setChosenEmployeeIds((prev) => prev.filter((id) => id !== emp.id));
                             } else {
-                              setSelectedEmployeeIds((prev) => [...prev, emp.id]);
+                              setChosenEmployeeIds((prev) => [...prev, emp.id]);
                             }
                           }}
                           className={`flex items-center gap-2 px-3 py-2 border rounded-xl text-xs font-semibold transition cursor-pointer text-left ${

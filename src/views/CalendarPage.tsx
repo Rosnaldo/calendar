@@ -30,6 +30,7 @@ import {
   getTaskColor,
   isTaskOnDate,
 } from '../utils';
+import { employeesOnTask } from '../context/appHelpers';
 import { Task, RecurrentTask, TeamDayEmployees, Employee, TaskHistory } from '../types';
 import { useTaskStore } from '../store/useTaskStore';
 import { useClientStore } from '../store/useClientStore';
@@ -980,7 +981,8 @@ function CalendarPageContent() {
         date: targetDate,
         isRecurrent: !!rTask.isRecurrent,
         recurrenceType: rTask.recurrenceType || undefined,
-      } as TaskHistory; // employees may be absent for recurrent tasks; resolved later from the team
+        employees: employeesOnTask(t, t.teamId ? getTeamMembersForDate(targetDate, t.teamId) : [], employees),
+      } as TaskHistory;
     });
 
     setHistoricalTasks(prev => {

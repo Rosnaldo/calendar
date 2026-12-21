@@ -37,9 +37,9 @@ export interface DayClosing {
 }
 
 /**
- * History for `date`: every task occurring that day, with the employees of its
- * team's roster for that day, and the roster of every team. When the team has
- * nobody that day, one-off tasks keep their own employees, as in the calendar.
+ * History for `date`: every task occurring that day, with the employees the
+ * calendar shows (the ones chosen for a one-off or substitution task; otherwise
+ * its team's roster for that day), and the roster of every team.
  */
 export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster }: DayClosingInput): DayClosing {
   const slugOf = new Map(teams.map((t) => [t.id, t.slug]));
@@ -47,8 +47,7 @@ export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster }: 
 
   const employeesFor = (teamId: string | null, own: Employee[] = []): Employee[] => {
     if (!teamId) return [];
-    const fromRoster = rosterBySlug.get(slugOf.get(teamId) ?? '');
-    return fromRoster ?? own;
+    return own.length ? own : (rosterBySlug.get(slugOf.get(teamId) ?? '') ?? []);
   };
 
   const oneOff = tasks.filter((t) => isTaskOnDate(t, date));
@@ -67,8 +66,7 @@ export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster }: 
       recurrentTaskId: t.recurrentTaskId,
       originalDate: t.originalDate,
       isRecurrent: false,
-      // Substitutions of a recurrence, like the recurrence, only use the roster.
-      employees: employeesFor(t.teamId, t.recurrentTaskId ? [] : t.employees),
+      employees: employeesFor(t.teamId, t.employees),
     })),
     ...occurrences.map((t) => ({
       id: `hist-${t.id}-${date}`,

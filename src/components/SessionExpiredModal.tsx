@@ -1,5 +1,7 @@
-import { loggedInAgain, useSession } from '../lib/session';
-import LoginForm from './LoginForm';
+import { useEffect } from 'react';
+import { authClient } from '../lib/authClient';
+import { LOGIN_CHANNEL, loggedInAgain, useSession } from '../lib/session';
+import GoogleLoginButton from './GoogleLoginButton';
 
 /**
  * Login over the current page when the session expires. It cannot be dismissed:
@@ -7,6 +9,25 @@ import LoginForm from './LoginForm';
  */
 export default function SessionExpiredModal() {
   const expired = useSession((s) => s.expired);
+
+  // The login happens in another window, which announces when it is done
+  // (/login/done). Coming back to this one also checks, in case it could not.
+  useEffect(() => {
+    if (!expired) return;
+    const check = () =>
+      authClient
+        .getSession()
+        .then(({ data }) => data && loggedInAgain())
+        .catch(() => {});
+    const channel = new BroadcastChannel(LOGIN_CHANNEL);
+    channel.onmessage = check;
+    window.addEventListener('focus', check);
+    return () => {
+      channel.close();
+      window.removeEventListener('focus', check);
+    };
+  }, [expired]);
+
   if (!expired) return null;
 
   return (
@@ -23,7 +44,7 @@ export default function SessionExpiredModal() {
         <p className="mt-1 mb-5 text-xs text-slate-500">
           Entre novamente para continuar. Suas alterações serão salvas em seguida.
         </p>
-        <LoginForm onSuccess={loggedInAgain} />
+        <GoogleLoginButton callbackURL="/login/done" inNewWindow />
       </div>
     </div>
   );

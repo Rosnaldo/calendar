@@ -3,19 +3,31 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth/minimal';
 import { db } from '../db';
 import { ownOrigins } from '../lib/origin';
-import { MIN_PASSWORD_LENGTH } from '../lib/password';
 import { account, rateLimit, session, user, verification } from '../db/schema';
 
 function createAuth() {
   return betterAuth({
-    // Secret and URL come from BETTER_AUTH_SECRET and BETTER_AUTH_URL.
+    // The secret comes from BETTER_AUTH_SECRET. The URL is part of the address
+    // Google returns to, which must be one of those registered there. In
+    // production without BETTER_AUTH_URL, it is the address of each request.
+    baseURL: process.env.BETTER_AUTH_URL || (process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:3000'),
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: { user, session, account, verification, rateLimit },
     }),
     trustedOrigins: ownOrigins,
-    // No public sign-up: accounts are created with `npm run user`.
-    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: MIN_PASSWORD_LENGTH },
+    socialProviders: {
+      google: {
+        clientId: process.env.GOOGLE_CLIENT_ID ?? '',
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
+        // Only people authorized with `npm run user` get in: their Google
+        // account is matched by e-mail on the first login.
+        disableSignUp: true,
+        // Lets someone refused choose another of their accounts.
+        prompt: 'select_account',
+      },
+    },
+    onAPIError: { errorURL: '/login' },
     // Active in production only. In the database because serverless instances
     // do not share memory.
     rateLimit: { storage: 'database' },

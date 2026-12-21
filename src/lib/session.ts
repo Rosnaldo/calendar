@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 
+/** BroadcastChannel where a login made in another window is announced. */
+export const LOGIN_CHANNEL = 'login';
+
 interface SessionState {
   /** undefined until the server answers (Providers loads it). */
   loggedIn: boolean | undefined;

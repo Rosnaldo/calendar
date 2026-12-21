@@ -196,13 +196,13 @@ const rosterListOf = <E extends z.ZodType<{ id: string }>>(employee: E) =>
 
 const rosterList = rosterListOf(z.object({ id }).loose());
 
-export const teamsPerDayCreate = z.object({ date: isoDay, teams: rosterList });
+export const teamDayEmployeesCreate = z.object({ date: isoDay, teams: rosterList });
 /** PUT replaces the whole day; PATCH upserts only the teams listed. */
-export const teamsPerDayUpdate = z.object({ teams: rosterList });
+export const teamDayEmployeesUpdate = z.object({ teams: rosterList });
 export const isoDayParam = isoDay;
 
 // ---- Teams per day history ---------------------------------------------------
 const historyRosterList = rosterListOf(employeeSnapshot);
-export const teamsPerDayHistoryCreate = z.object({ date: isoDay, teams: historyRosterList });
+export const teamDayEmployeesHistoryCreate = z.object({ date: isoDay, teams: historyRosterList });
 /** PUT replaces the whole day; PATCH replaces only the teams listed (matched by slug). */
-export const teamsPerDayHistoryUpdate = z.object({ teams: historyRosterList });
+export const teamDayEmployeesHistoryUpdate = z.object({ teams: historyRosterList });

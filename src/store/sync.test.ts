@@ -2,7 +2,8 @@ import { flushNow, hasPendingChanges, markAllSynced, startSync, stopSync, type S
 import { useClientStore } from './useClientStore';
 import { useEmployeeStore } from './useEmployeeStore';
 import { useTaskStore } from './useTaskStore';
-import { useTeamsPerDayStore } from './useTeamsPerDayStore';
+import { useTeamDayEmployeesStore } from './useTeamDayEmployeesStore';
+import { useTeamDayEmployeesHistoryStore } from './useTeamDayEmployeesHistoryStore';
 import { useTeamStore } from './useTeamStore';
 import type { Task } from '../types';
 
@@ -28,7 +29,8 @@ beforeEach(() => {
   useEmployeeStore.getState().setEmployees([{ id: 'e1', name: 'João' }]);
   useTaskStore.getState().setTasks([]);
   useTaskStore.getState().setRecurrentTasks([]);
-  useTeamsPerDayStore.getState().replaceAllTeamsPerDay({});
+  useTeamDayEmployeesStore.getState().replaceAllTeamDayEmployees({});
+  useTeamDayEmployeesHistoryStore.getState().replaceAllTeamDayEmployeesHistory([]);
   markAllSynced();
 });
 
@@ -67,6 +69,23 @@ it('sends only what changed: create, update and delete', async () => {
   expect(calls).toHaveLength(0); // nothing pending once saved
 });
 
+it('sends only the teams that had someone when a day is closed, and nothing when none had', async () => {
+  const { updateTeamDayEmployeesHistory } = useTeamDayEmployeesHistoryStore.getState();
+  updateTeamDayEmployeesHistory('2026-12-08', [{ slug: 'equipe-1', employees: [] }]);
+  updateTeamDayEmployeesHistory('2026-12-09', [
+    { slug: 'equipe-1', employees: [{ id: 'e1', name: 'João' }] },
+    { slug: 'equipe-2', employees: [] },
+  ]);
+  await flushNow();
+  expect(calls).toEqual([
+    {
+      method: 'PUT',
+      path: '/api/team-day-employees-history/2026-12-09',
+      body: { teams: [{ slug: 'equipe-1', employees: [{ id: 'e1', name: 'João' }] }] },
+    },
+  ]);
+});
+
 it('creates a client before the task that references it, and deletes the task first', async () => {
   useClientStore.getState().setClients([...useClientStore.getState().clients, { id: 'c9', name: 'Nova' }]);
   useTaskStore.getState().setTasks([task({ clientId: 'c9' })]);
@@ -81,10 +100,10 @@ it('creates a client before the task that references it, and deletes the task fi
 });
 
 it('saves a roster per date with PUT, by team slug', async () => {
-  useTeamsPerDayStore.getState().setTeamMembers('2026-12-10', 'team-1', ['e1', 'deleted-emp']);
+  useTeamDayEmployeesStore.getState().setTeamMembers('2026-12-10', 'team-1', ['e1', 'deleted-emp']);
   await flushNow();
   expect(calls).toEqual([
-    { method: 'PUT', path: '/api/teams-per-day/2026-12-10', body: { teams: [{ slug: 'equipe-1', employees: [{ id: 'e1' }] }] } },
+    { method: 'PUT', path: '/api/team-day-employees/2026-12-10', body: { teams: [{ slug: 'equipe-1', employees: [{ id: 'e1' }] }] } },
   ]);
 });
 
@@ -165,7 +184,7 @@ it('tells whether a collection has changes not yet on the server', async () => {
 
 describe('deletes the server may refuse', () => {
   beforeEach(() => {
-    useTeamsPerDayStore.getState().replaceAllTeamsPerDay({ '2026-12-10': { 'team-1': ['e1'] } });
+    useTeamDayEmployeesStore.getState().replaceAllTeamDayEmployees({ '2026-12-10': { 'team-1': ['e1'] } });
     markAllSynced();
   });
 
@@ -178,13 +197,13 @@ describe('deletes the server may refuse', () => {
   });
 
   it('saves pending changes before asking, and deletes only once', async () => {
-    useTeamsPerDayStore.getState().setTeamMembers('2026-12-10', 'team-1', []);
+    useTeamDayEmployeesStore.getState().setTeamMembers('2026-12-10', 'team-1', []);
     respond = ({ method }) => ({ status: method === 'DELETE' ? 204 : 200, body: {} });
     await useEmployeeStore.getState().deleteEmployee('e1');
     await flushNow();
     expect(useEmployeeStore.getState().employees).toEqual([]);
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      'PUT /api/teams-per-day/2026-12-10',
+      'DELETE /api/team-day-employees/2026-12-10', // nobody left that day
       'DELETE /api/employees/e1',
     ]);
   });

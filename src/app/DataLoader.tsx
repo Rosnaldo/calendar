@@ -5,8 +5,6 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Loader2, AlertTriangle, RotateCcw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useSession } from '../lib/session';
-import type { TeamMembersByDate } from '../context/appHelpers';
-import { exclusionsOf, withExclusions } from '../context/AppContext';
 import { dateConfig } from '../config/dateConfig';
 import {
   queryKeys,
@@ -15,8 +13,8 @@ import {
   useRecurrentTasksQuery,
   useTaskHistoryQuery,
   useTasksQuery,
-  useTeamsPerDayHistoryQuery,
-  useTeamsPerDayQuery,
+  useTeamDayEmployeesHistoryQuery,
+  useTeamDayEmployeesQuery,
   useTeamsQuery,
 } from '../queries';
 import { hasPendingChanges, setBaseline, startSync, stopSync, type SyncFailure } from '../store/sync';
@@ -25,18 +23,17 @@ import { useEmployeeStore } from '../store/useEmployeeStore';
 import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { useTeamStore } from '../store/useTeamStore';
-import { dayRosters, teamMembersByDateFromApi, useTeamsPerDayStore } from '../store/useTeamsPerDayStore';
-import { useTeamsPerDayHistoryStore } from '../store/useTeamsPerDayHistoryStore';
+import { dayRosters, teamMembersByDateFromApi, useTeamDayEmployeesStore } from '../store/useTeamDayEmployeesStore';
+import { useTeamDayEmployeesHistoryStore } from '../store/useTeamDayEmployeesHistoryStore';
 import type {
   Client,
   Employee,
-  ExclusionRule,
   RecurrentTask,
   Task,
   TaskHistory,
   Team,
-  TeamsPerDay,
-  TeamsPerDayHistory,
+  TeamDayEmployees,
+  TeamDayEmployeesHistory,
 } from '../types';
 
 interface ServerData {
@@ -46,22 +43,9 @@ interface ServerData {
   tasks: Task[];
   recurrentTasks: RecurrentTask[];
   taskHistory: TaskHistory[];
-  teamsPerDay: TeamsPerDay[];
-  teamsPerDayHistory: TeamsPerDayHistory[];
+  teamDayEmployees: TeamDayEmployees[];
+  teamDayEmployeesHistory: TeamDayEmployeesHistory[];
 }
-
-// Before the API existed, the app kept these in localStorage. They are read
-// once (to move their data to the server) and then deleted.
-const LEGACY_MEMBERS_KEY = 'team_calendar_members_by_date_v2';
-const LEGACY_HISTORY_KEY = 'team_calendar_teams_per_day_history';
-const LEGACY_EXCEPTIONS_KEY = 'team_calendar_exceptions_v2';
-const LEGACY_CONCLUDED_KEY = 'team_calendar_concluded_days_v2';
-const OBSOLETE_KEYS = [
-  'team_calendar_tasks_v3',
-  'team_calendar_selected_date',
-  'team_calendar_today_date',
-  'team_calendar_toast_logs_v2',
-];
 
 /** Session state of the app (AppContext) that is derived from the server data. */
 interface AppState {
@@ -78,67 +62,26 @@ function firstOpenDay(from: string, concluded: Set<string>): string {
   return fmt();
 }
 
-function readLegacy<T>(key: string, isValid: (v: unknown) => v is T): T | undefined {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null');
-    return isValid(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Puts the server data in the stores and records it as the server state, so
- * only later changes are sent back. With `includeLegacy`, dates saved only in
- * this browser's localStorage are kept too; sync then uploads them.
+ * only later changes are sent back.
  */
-function hydrate(data: ServerData, includeLegacy: boolean, app: AppState) {
+function hydrate(data: ServerData, app: AppState) {
   useTeamStore.getState().setTeams(data.teams);
   useClientStore.getState().setClients(data.clients);
   useEmployeeStore.getState().setEmployees(data.employees);
   useTaskStore.getState().setTasks(data.tasks);
   useHistoricalTaskStore.getState().setHistoricalTasks(data.taskHistory);
+  useTaskStore.getState().setRecurrentTasks(data.recurrentTasks);
 
-  let recurrentTasks = data.recurrentTasks;
-  let legacyConcluded: string[] = [];
-  if (includeLegacy) {
-    // Occurrences excluded from a recurrence used to live only in localStorage;
-    // now they belong to the recurrent task (and are uploaded with it).
-    const legacyExclusions = readLegacy<ExclusionRule[]>(LEGACY_EXCEPTIONS_KEY, Array.isArray) ?? [];
-    if (legacyExclusions.length) {
-      recurrentTasks = withExclusions(recurrentTasks, [...exclusionsOf(recurrentTasks), ...legacyExclusions]);
-    }
-    legacyConcluded = readLegacy<string[]>(LEGACY_CONCLUDED_KEY, Array.isArray) ?? [];
-    localStorage.removeItem(LEGACY_EXCEPTIONS_KEY);
-    localStorage.removeItem(LEGACY_CONCLUDED_KEY);
-    OBSOLETE_KEYS.forEach((k) => localStorage.removeItem(k));
-  }
-  useTaskStore.getState().setRecurrentTasks(recurrentTasks);
+  const members = teamMembersByDateFromApi(data.teamDayEmployees, data.teams);
+  useTeamDayEmployeesStore.getState().replaceAllTeamDayEmployees(members);
+  useTeamDayEmployeesHistoryStore.getState().replaceAllTeamDayEmployeesHistory(data.teamDayEmployeesHistory);
 
-  const serverMembers = teamMembersByDateFromApi(data.teamsPerDay, data.teams);
-  let members = serverMembers;
-  let history = data.teamsPerDayHistory;
-  if (includeLegacy) {
-    const legacyMembers = readLegacy<TeamMembersByDate>(
-      LEGACY_MEMBERS_KEY,
-      (v): v is TeamMembersByDate => !!v && typeof v === 'object' && !Array.isArray(v),
-    );
-    const legacyHistory = readLegacy<TeamsPerDayHistory[]>(LEGACY_HISTORY_KEY, Array.isArray);
-    // The server wins for dates it has.
-    members = { ...legacyMembers, ...serverMembers };
-    const serverDates = new Set(history.map((d) => d.date));
-    history = [...(legacyHistory ?? []).filter((d) => !serverDates.has(d.date)), ...history];
-    localStorage.removeItem(LEGACY_MEMBERS_KEY);
-    localStorage.removeItem(LEGACY_HISTORY_KEY);
-  }
-  useTeamsPerDayStore.getState().replaceAllTeamsPerDay(members);
-  useTeamsPerDayHistoryStore.getState().replaceAllTeamsPerDayHistory(history);
-
-  // Every concluded day has a frozen roster (and usually frozen tasks).
+  // Concluded days have a frozen roster, frozen tasks or both.
   const concluded = new Set([
-    ...history.map((h) => h.date),
+    ...data.teamDayEmployeesHistory.map((h) => h.date),
     ...data.taskHistory.map((t) => t.date),
-    ...legacyConcluded,
   ]);
   app.setConcludedDays([...concluded].sort());
   app.setTodayDate(firstOpenDay(dateConfig.getDefaultDate(), concluded));
@@ -149,8 +92,8 @@ function hydrate(data: ServerData, includeLegacy: boolean, app: AppState) {
   setBaseline('tasks', data.tasks);
   setBaseline('recurrent-tasks', data.recurrentTasks);
   setBaseline('task-history', data.taskHistory);
-  setBaseline('teams-per-day', dayRosters(serverMembers));
-  setBaseline('teams-per-day-history', data.teamsPerDayHistory);
+  setBaseline('team-day-employees', dayRosters(members));
+  setBaseline('team-day-employees-history', data.teamDayEmployeesHistory);
 }
 
 /**
@@ -200,19 +143,19 @@ const refetchers: Record<string, { key: readonly unknown[]; apply: (data: any) =
       setBaseline('task-history', data);
     },
   },
-  'teams-per-day': {
-    key: queryKeys.teamsPerDay(),
-    apply: (data: TeamsPerDay[]) => {
+  'team-day-employees': {
+    key: queryKeys.teamDayEmployees(),
+    apply: (data: TeamDayEmployees[]) => {
       const members = teamMembersByDateFromApi(data, useTeamStore.getState().teams);
-      useTeamsPerDayStore.getState().replaceAllTeamsPerDay(members);
-      setBaseline('teams-per-day', dayRosters(members));
+      useTeamDayEmployeesStore.getState().replaceAllTeamDayEmployees(members);
+      setBaseline('team-day-employees', dayRosters(members));
     },
   },
-  'teams-per-day-history': {
-    key: queryKeys.teamsPerDayHistory(),
-    apply: (data: TeamsPerDayHistory[]) => {
-      useTeamsPerDayHistoryStore.getState().replaceAllTeamsPerDayHistory(data);
-      setBaseline('teams-per-day-history', data);
+  'team-day-employees-history': {
+    key: queryKeys.teamDayEmployeesHistory(),
+    apply: (data: TeamDayEmployeesHistory[]) => {
+      useTeamDayEmployeesHistoryStore.getState().replaceAllTeamDayEmployeesHistory(data);
+      setBaseline('team-day-employees-history', data);
     },
   },
 };
@@ -244,8 +187,8 @@ const toServerData = (d: unknown[]): ServerData => ({
   tasks: d[3] as Task[],
   recurrentTasks: d[4] as RecurrentTask[],
   taskHistory: d[5] as TaskHistory[],
-  teamsPerDay: d[6] as TeamsPerDay[],
-  teamsPerDayHistory: d[7] as TeamsPerDayHistory[],
+  teamDayEmployees: d[6] as TeamDayEmployees[],
+  teamDayEmployeesHistory: d[7] as TeamDayEmployeesHistory[],
 });
 
 const failureMessage = (failures: SyncFailure[]) => {
@@ -266,10 +209,10 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
   const tasks = useTasksQuery();
   const recurrentTasks = useRecurrentTasksQuery();
   const taskHistory = useTaskHistoryQuery();
-  const teamsPerDay = useTeamsPerDayQuery();
-  const teamsPerDayHistory = useTeamsPerDayHistoryQuery();
+  const teamDayEmployees = useTeamDayEmployeesQuery();
+  const teamDayEmployeesHistory = useTeamDayEmployeesHistoryQuery();
   // Order matters: see toServerData.
-  const queries = [teams, clients, employees, tasks, recurrentTasks, taskHistory, teamsPerDay, teamsPerDayHistory];
+  const queries = [teams, clients, employees, tasks, recurrentTasks, taskHistory, teamDayEmployees, teamDayEmployeesHistory];
 
   const queryClient = useQueryClient();
   const { addToast, setConcludedDays, setTodayDate } = useApp();
@@ -294,7 +237,7 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
         stopSync();
         void Promise.all(latest.current.queries.map((q) => q.refetch())).then((results) => {
           if (results.every((r) => r.isSuccess)) {
-            hydrate(toServerData(results.map((r) => r.data)), false, latest.current.app);
+            hydrate(toServerData(results.map((r) => r.data)), latest.current.app);
           }
           syncWithServer();
         });
@@ -306,9 +249,7 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     if (ready || !allLoaded) return;
-    // Data saved only in this browser is moved to the server, so visitors (who
-    // cannot save) must leave it where it is.
-    hydrate(toServerData(queries.map((q) => q.data)), loggedIn, app);
+    hydrate(toServerData(queries.map((q) => q.data)), app);
     setReady(true);
   });
 

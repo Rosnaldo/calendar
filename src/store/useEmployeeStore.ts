@@ -47,7 +47,7 @@ export const useEmployeeStore = create<EmployeeStoreState>((set) => ({
       'employees',
       id,
       () => set((state) => ({ employees: state.employees.filter((e) => e.id !== id) })),
-      ['teams-per-day', 'recurrent-tasks'],
+      ['team-day-employees', 'recurrent-tasks'],
     ),
 }));
 

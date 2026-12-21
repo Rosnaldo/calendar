@@ -10,7 +10,7 @@ import {
   taskEmployees,
   tasks,
   teamDayEmployees,
-  teamsPerDayHistory,
+  teamDayEmployeesHistory,
 } from '../../db/schema';
 import { describeDates, describeList, formatDay } from '../../lib/describeList';
 import { compact, HttpError, notFound } from '../http';
@@ -49,7 +49,7 @@ export const employeeRepo = {
       if (!row) throw notFound('Empregado não encontrado');
 
       // Closed days have their own frozen copy: a roster left behind does not count.
-      const closedDays = tx.select({ date: teamsPerDayHistory.date }).from(teamsPerDayHistory);
+      const closedDays = tx.select({ date: teamDayEmployeesHistory.date }).from(teamDayEmployeesHistory);
       const rosters = await tx
         .select({ date: teamDayEmployees.date })
         .from(teamDayEmployees)

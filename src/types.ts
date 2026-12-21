@@ -14,7 +14,7 @@ export interface Team {
   slug: string;
 }
 
-export interface TeamsPerDay {
+export interface TeamDayEmployees {
   date: Date | string;
   teams: {
     slug: string;
@@ -22,7 +22,7 @@ export interface TeamsPerDay {
   }[];
 }
 
-export interface TeamsPerDayHistory {
+export interface TeamDayEmployeesHistory {
   date: string;
   teams: {
     slug: string;

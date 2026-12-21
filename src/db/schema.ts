@@ -14,7 +14,7 @@ import {
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core';
-import type { Employee, ExclusionRule, SubstitutionRule, TeamsPerDayHistory } from '../types';
+import type { Employee, ExclusionRule, SubstitutionRule } from '../types';
 
 const newId = (prefix: string) => () => `${prefix}-${crypto.randomUUID()}`;
 
@@ -180,25 +180,14 @@ export const recurrentTaskEmployeesRelations = relations(recurrentTaskEmployees,
 }));
 
 // ---- Teams per day (escala) --------------------------------------------------
-// One row per (date, team) that has a roster for that day, even an empty one:
-// the frontend treats "no roster" and "empty roster" differently.
-export const teamDays = pgTable(
-  'team_days',
+// One row per employee in a team on a date. A team without rows is empty that day.
+export const teamDayEmployees = pgTable(
+  'team_day_employees',
   {
     date: day('date').notNull(),
     teamId: text('team_id')
       .notNull()
       .references(() => teams.id),
-    ...timestamps,
-  },
-  (t) => [primaryKey({ columns: [t.date, t.teamId] })],
-);
-
-export const teamDayEmployees = pgTable(
-  'team_day_employees',
-  {
-    date: day('date').notNull(),
-    teamId: text('team_id').notNull(),
     employeeId: text('employee_id')
       .notNull()
       .references(() => employees.id),
@@ -206,27 +195,35 @@ export const teamDayEmployees = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.date, t.teamId, t.employeeId] }),
-    foreignKey({
-      name: 'team_day_employees_team_day_fk',
-      columns: [t.date, t.teamId],
-      foreignColumns: [teamDays.date, teamDays.teamId],
-    }),
     // An employee works in at most one team per day.
     unique('team_day_employees_one_team_per_day').on(t.date, t.employeeId),
   ],
 );
 
-// Frozen roster of a concluded day (TeamsPerDayHistory). Stored as a snapshot
-// with no foreign keys, like task_history.
-export const teamsPerDayHistory = pgTable('teams_per_day_history', {
-  date: day('date').primaryKey(),
-  teams: jsonb('teams').$type<TeamsPerDayHistory['teams']>().notNull(),
-  ...timestamps,
-});
+// Frozen copy of team_day_employees for closed days. Like task_history, it has no
+// foreign keys and keeps the employee's data, to survive later edits or deletions.
+// A closed day on which nobody was scheduled has no rows.
+export const teamDayEmployeesHistory = pgTable(
+  'team_day_employees_history',
+  {
+    date: day('date').notNull(),
+    teamId: text('team_id').notNull(),
+    employeeId: text('employee_id').notNull(),
+    position: integer('position').notNull().default(0), // order within the team
+    name: text('name').notNull(),
+    email: text('email'),
+    phone: text('phone'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.date, t.teamId, t.employeeId] }),
+    unique('team_day_employees_history_one_team_per_day').on(t.date, t.employeeId),
+  ],
+);
 
 // ---- Authentication (Better Auth) --------------------------------------------
 // Property names and columns follow Better Auth's core schema; src/server/auth.ts
 // maps these tables. People who log in, unrelated to `employees`.
+// Sessions and accounts are the only rows deleted by cascade (with their user).
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

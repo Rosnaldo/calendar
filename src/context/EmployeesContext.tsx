@@ -3,7 +3,7 @@ import { useApp } from './AppContext';
 import { Employee, Team } from '../types';
 import { useEmployeeStore } from '../store/useEmployeeStore';
 import { useTeamStore } from '../store/useTeamStore';
-import { useTeamsPerDayStore } from '../store/useTeamsPerDayStore';
+import { useTeamDayEmployeesStore } from '../store/useTeamDayEmployeesStore';
 import { pushToast, ToastMessage } from './appHelpers';
 
 export interface EmployeesContextType {
@@ -45,7 +45,7 @@ export function EmployeesProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleSaveTeamMembers = (teamId: string, employeeIds: string[]) => {
-    useTeamsPerDayStore.getState().setTeamMembers(TODAY_DATE, teamId, employeeIds);
+    useTeamDayEmployeesStore.getState().setTeamMembers(TODAY_DATE, teamId, employeeIds);
     const teamName = useTeamStore.getState().teams.find((t) => t.id === teamId)?.name || 'Equipe';
     addToast('success', 'Equipe Atualizada', `Integrantes da equipe de "${teamName}" salvos com sucesso.`);
   };

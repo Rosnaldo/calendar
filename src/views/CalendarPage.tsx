@@ -30,11 +30,11 @@ import {
   getTaskColor,
   isTaskOnDate,
 } from '../utils';
-import { Task, RecurrentTask, TeamsPerDay, Employee, TaskHistory } from '../types';
+import { Task, RecurrentTask, TeamDayEmployees, Employee, TaskHistory } from '../types';
 import { useTaskStore } from '../store/useTaskStore';
 import { useClientStore } from '../store/useClientStore';
 import { useEmployeeStore } from '../store/useEmployeeStore';
-import { useTeamsPerDayHistoryStore } from '../store/useTeamsPerDayHistoryStore';
+import { useTeamDayEmployeesHistoryStore } from '../store/useTeamDayEmployeesHistoryStore';
 import { useApp } from '../context/AppContext';
 import { generateCalendarPdf } from '../utils/pdfGenerator';
 
@@ -737,7 +737,7 @@ function CalendarPageContent() {
   } = useHistoricalTaskModal();
 
   const {
-    teamsPerDayHistory,
+    teamDayEmployeesHistory,
     setConcludedDays,
     addToast,
     setTodayDate,
@@ -868,11 +868,11 @@ function CalendarPageContent() {
   const [copiedTasks, setCopiedTasks] = React.useState(false);
   const [copiedRecurrent, setCopiedRecurrent] = React.useState(false);
   const [copiedHistorical, setCopiedHistorical] = React.useState(false);
-  const [copiedTeamsPerDay, setCopiedTeamsPerDay] = React.useState(false);
-  const [copiedTeamsPerDayHistory, setCopiedTeamsPerDayHistory] = React.useState(false);
+  const [copiedTeamDayEmployees, setCopiedTeamDayEmployees] = React.useState(false);
+  const [copiedTeamDayEmployeesHistory, setCopiedTeamDayEmployeesHistory] = React.useState(false);
   const [copiedClients, setCopiedClients] = React.useState(false);
   const [copiedEmployees, setCopiedEmployees] = React.useState(false);
-  const [activeDevTab, setActiveDevTab] = React.useState<'tasks' | 'recurrent' | 'historical' | 'teams_per_day' | 'teams_per_day_history' | 'clients' | 'employees'>('tasks');
+  const [activeDevTab, setActiveDevTab] = React.useState<'tasks' | 'recurrent' | 'historical' | 'team_day_employees' | 'team_day_employees_history' | 'clients' | 'employees'>('tasks');
 
   const devTabsRef = React.useRef<HTMLDivElement>(null);
   const [isDraggingDevTabs, setIsDraggingDevTabs] = React.useState(false);
@@ -943,7 +943,7 @@ function CalendarPageContent() {
     };
   }, []);
 
-  const computedTeamsPerDay: TeamsPerDay[] = React.useMemo(() => {
+  const computedTeamDayEmployees: TeamDayEmployees[] = React.useMemo(() => {
     const stateKeys = Object.keys(teamMembersByDate || {});
     const configuredDates = Array.from(new Set([dateConfig.getDefaultDate(), ...stateKeys]));
     configuredDates.sort();
@@ -998,7 +998,7 @@ function CalendarPageContent() {
       return prev;
     });
 
-    // Capture TeamsPerDay configuration as history
+    // Capture TeamDayEmployees configuration as history
     const teamsList = teams.map(t => {
       const empIds = getTeamMembersForDate(targetDate, t.id);
       const emps = empIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
@@ -1007,7 +1007,7 @@ function CalendarPageContent() {
         employees: emps
       };
     });
-    useTeamsPerDayHistoryStore.getState().updateTeamsPerDayHistory(targetDate, teamsList);
+    useTeamDayEmployeesHistoryStore.getState().updateTeamDayEmployeesHistory(targetDate, teamsList);
 
     // Advance today to the next day
     const [year, month, day] = targetDate.split('-').map(Number);
@@ -1636,14 +1636,14 @@ function CalendarPageContent() {
               Tarefas Recorrentes ({storeRecurrentTasks.length})
             </button>
             <button
-              onClick={() => setActiveDevTab('teams_per_day')}
+              onClick={() => setActiveDevTab('team_day_employees')}
               className={`px-5 py-3 text-xs font-semibold border-b-2 transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                activeDevTab === 'teams_per_day'
+                activeDevTab === 'team_day_employees'
                   ? 'border-violet-500 text-violet-700 bg-violet-50/40 font-bold'
                   : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50/50'
               }`}
             >
-              Escala Ativa (TeamsPerDay)
+              Escala Ativa (TeamDayEmployees)
             </button>
             <button
               onClick={() => setActiveDevTab('clients')}
@@ -1676,14 +1676,14 @@ function CalendarPageContent() {
               Histórico / Concluídos ({historicalTasks.length})
             </button>
             <button
-              onClick={() => setActiveDevTab('teams_per_day_history')}
+              onClick={() => setActiveDevTab('team_day_employees_history')}
               className={`px-5 py-3 text-xs font-semibold border-b-2 transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                activeDevTab === 'teams_per_day_history'
+                activeDevTab === 'team_day_employees_history'
                   ? 'border-fuchsia-500 text-fuchsia-700 bg-fuchsia-50/40 font-bold'
                   : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50/50'
               }`}
             >
-              Escala do Histórico ({teamsPerDayHistory.length})
+              Escala do Histórico ({teamDayEmployeesHistory.length})
             </button>
           </div>
 
@@ -1784,32 +1784,32 @@ function CalendarPageContent() {
               </div>
             )}
 
-            {/* TeamsPerDay State Tab */}
-            {activeDevTab === 'teams_per_day' && (
+            {/* TeamDayEmployees State Tab */}
+            {activeDevTab === 'team_day_employees' && (
               <div className="flex flex-col gap-4 animate-in fade-in duration-150">
-                <div className="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden" id="dev-teams-per-day-panel">
+                <div className="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden" id="dev-team-day-employees-panel">
                   <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200">
                     <div className="flex items-center gap-2">
                       <span className="px-2 py-0.5 text-[10px] font-bold font-mono text-violet-700 bg-violet-50 rounded-md border border-violet-200">
-                        TeamsPerDay ({computedTeamsPerDay.length})
+                        TeamDayEmployees ({computedTeamDayEmployees.length})
                       </span>
-                      <span className="text-xs font-medium text-slate-600">Escala Ativa / Gerada (TeamsPerDay)</span>
+                      <span className="text-xs font-medium text-slate-600">Escala Ativa / Gerada (TeamDayEmployees)</span>
                     </div>
                     <button
-                      onClick={() => handleCopyTasks(computedTeamsPerDay, setCopiedTeamsPerDay)}
-                      id="btn-copy-teams-per-day"
+                      onClick={() => handleCopyTasks(computedTeamDayEmployees, setCopiedTeamDayEmployees)}
+                      id="btn-copy-team-day-employees"
                       className="text-xs text-slate-500 hover:text-slate-800 font-medium px-2 py-1 rounded hover:bg-slate-100 transition cursor-pointer"
                     >
-                      {copiedTeamsPerDay ? 'Copiado!' : 'Copiar JSON'}
+                      {copiedTeamDayEmployees ? 'Copiado!' : 'Copiar JSON'}
                     </button>
                   </div>
                   <div className="p-4">
-                    {computedTeamsPerDay.length === 0 ? (
+                    {computedTeamDayEmployees.length === 0 ? (
                       <p className="text-xs text-slate-400 italic">Nenhuma escala cadastrada.</p>
                     ) : (
                       <div className="relative">
                         <pre className="font-mono text-[11px] text-slate-700 bg-slate-950/5 p-3 rounded-lg overflow-auto max-h-96 leading-relaxed border border-slate-100">
-                          {JSON.stringify(computedTeamsPerDay, null, 2)}
+                          {JSON.stringify(computedTeamDayEmployees, null, 2)}
                         </pre>
                       </div>
                     )}
@@ -1818,31 +1818,31 @@ function CalendarPageContent() {
               </div>
             )}
 
-            {/* Escala do Histórico (TeamsPerDayHistory) State Tab */}
-            {activeDevTab === 'teams_per_day_history' && (
-              <div className="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden animate-in fade-in duration-150" id="dev-teams-per-day-history-panel">
+            {/* Escala do Histórico (TeamDayEmployeesHistory) State Tab */}
+            {activeDevTab === 'team_day_employees_history' && (
+              <div className="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden animate-in fade-in duration-150" id="dev-team-day-employees-history-panel">
                 <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 text-[10px] font-bold font-mono text-fuchsia-700 bg-fuchsia-50 rounded-md border border-fuchsia-200">
-                      TeamsPerDayHistory ({teamsPerDayHistory.length})
+                      TeamDayEmployeesHistory ({teamDayEmployeesHistory.length})
                     </span>
                     <span className="text-xs font-medium text-slate-600">Escala do Histórico (Escalas Congeladas por Dia)</span>
                   </div>
                   <button
-                    onClick={() => handleCopyTasks(teamsPerDayHistory, setCopiedTeamsPerDayHistory)}
-                    id="btn-copy-teams-per-day-history"
+                    onClick={() => handleCopyTasks(teamDayEmployeesHistory, setCopiedTeamDayEmployeesHistory)}
+                    id="btn-copy-team-day-employees-history"
                     className="text-xs text-slate-500 hover:text-slate-800 font-medium px-2 py-1 rounded hover:bg-slate-100 transition cursor-pointer"
                   >
-                    {copiedTeamsPerDayHistory ? 'Copiado!' : 'Copiar JSON'}
+                    {copiedTeamDayEmployeesHistory ? 'Copiado!' : 'Copiar JSON'}
                   </button>
                 </div>
                 <div className="p-4">
-                  {teamsPerDayHistory.length === 0 ? (
+                  {teamDayEmployeesHistory.length === 0 ? (
                     <p className="text-xs text-slate-400 italic">Nenhum histórico de escala congelada (dias passados).</p>
                   ) : (
                     <div className="relative">
                       <pre className="font-mono text-[11px] text-slate-700 bg-slate-950/5 p-3 rounded-lg overflow-auto max-h-96 leading-relaxed border border-slate-100">
-                        {JSON.stringify(teamsPerDayHistory, null, 2)}
+                        {JSON.stringify(teamDayEmployeesHistory, null, 2)}
                       </pre>
                     </div>
                   )}

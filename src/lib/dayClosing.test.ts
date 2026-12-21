@@ -44,7 +44,7 @@ describe('buildDayClosing', () => {
 
     expect(result.history).toEqual([
       expect.objectContaining({ id: 'hist-t1-2026-12-07', date, isRecurrent: false, employees: [ana] }),
-      // No roster for team 2: falls back to the task's own employees (none).
+      // Nobody in team 2 that day.
       expect.objectContaining({ id: 'hist-r1-2026-12-07', date, isRecurrent: true, recurrentTaskId: 'r1', recurrenceType: 'semanal', employees: [] }),
     ]);
     expect(result.closedTaskIds).toEqual(['t1']);
@@ -57,6 +57,16 @@ describe('buildDayClosing', () => {
   it('keeps a task\'s own employees when its team has no roster that day', () => {
     const { history } = buildDayClosing({ date, tasks: [task()], recurrentTasks: [], teams });
     expect(history[0].employees).toEqual([bia]);
+  });
+
+  it('uses only the roster for recurrences and their substitutions', () => {
+    const { history } = buildDayClosing({
+      date,
+      tasks: [task({ recurrentTaskId: 'r9', isSubstitutionTask: true })],
+      recurrentTasks: [weekly({ employees: [bia] })],
+      teams,
+    });
+    expect(history.map((h) => h.employees)).toEqual([[], []]);
   });
 
   it('skips excluded and substituted occurrences', () => {

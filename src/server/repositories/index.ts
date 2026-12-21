@@ -4,5 +4,5 @@ export * from './recurrentTasks';
 export * from './taskHistory';
 export * from './tasks';
 export * from './teams';
-export * from './teamsPerDay';
-export * from './teamsPerDayHistory';
+export * from './teamDayEmployees';
+export * from './teamDayEmployeesHistory';

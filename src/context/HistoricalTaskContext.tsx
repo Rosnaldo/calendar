@@ -21,7 +21,7 @@ export function HistoricalTaskProvider({ children }: { children: React.ReactNode
     teams = [],
     employees = [],
     clients = [],
-    teamsPerDayHistory = [],
+    teamDayEmployeesHistory = [],
     teamMembersByDate = {},
     TODAY_DATE = '',
     setToasts = () => {},
@@ -37,7 +37,7 @@ export function HistoricalTaskProvider({ children }: { children: React.ReactNode
     resolveTeamMembersForDate(date, teamId, {
       todayDate: TODAY_DATE,
       teams,
-      teamsPerDayHistory,
+      teamDayEmployeesHistory,
       teamMembersByDate,
     });
 

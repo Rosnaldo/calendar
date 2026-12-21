@@ -9,8 +9,8 @@ import type {
   Task,
   TaskHistory,
   Team,
-  TeamsPerDay,
-  TeamsPerDayHistory,
+  TeamDayEmployees,
+  TeamDayEmployeesHistory,
 } from '../types';
 
 /** Optional filters accepted by the date-based endpoints. */
@@ -24,8 +24,8 @@ export const queryKeys = {
   tasks: (range: DateRange = {}) => ['tasks', range] as const,
   recurrentTasks: (teamId?: string) => ['recurrent-tasks', { teamId }] as const,
   taskHistory: (range: DateRange = {}) => ['task-history', range] as const,
-  teamsPerDay: (range: DateRange = {}) => ['teams-per-day', range] as const,
-  teamsPerDayHistory: (range: DateRange = {}) => ['teams-per-day-history', range] as const,
+  teamDayEmployees: (range: DateRange = {}) => ['team-day-employees', range] as const,
+  teamDayEmployeesHistory: (range: DateRange = {}) => ['team-day-employees-history', range] as const,
 };
 
 export const useTeamsQuery = () =>
@@ -64,14 +64,14 @@ export const useTaskHistoryQuery = (range: DateRange = {}) =>
     queryFn: ({ signal }) => apiGet<TaskHistory[]>('/api/task-history', range, signal),
   });
 
-export const useTeamsPerDayQuery = (range: DateRange = {}) =>
+export const useTeamDayEmployeesQuery = (range: DateRange = {}) =>
   useQuery({
-    queryKey: queryKeys.teamsPerDay(range),
-    queryFn: ({ signal }) => apiGet<TeamsPerDay[]>('/api/teams-per-day', range, signal),
+    queryKey: queryKeys.teamDayEmployees(range),
+    queryFn: ({ signal }) => apiGet<TeamDayEmployees[]>('/api/team-day-employees', range, signal),
   });
 
-export const useTeamsPerDayHistoryQuery = (range: DateRange = {}) =>
+export const useTeamDayEmployeesHistoryQuery = (range: DateRange = {}) =>
   useQuery({
-    queryKey: queryKeys.teamsPerDayHistory(range),
-    queryFn: ({ signal }) => apiGet<TeamsPerDayHistory[]>('/api/teams-per-day-history', range, signal),
+    queryKey: queryKeys.teamDayEmployeesHistory(range),
+    queryFn: ({ signal }) => apiGet<TeamDayEmployeesHistory[]>('/api/team-day-employees-history', range, signal),
   });

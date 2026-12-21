@@ -1,10 +1,19 @@
 import 'server-only';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { taskEmployees, taskHistory, tasks, teamsPerDayHistory } from '../db/schema';
+import { taskEmployees, taskHistory, tasks } from '../db/schema';
 import { planDayClosing } from '../lib/dayClosing';
 import type { RecurrentTask, Task, Team } from '../types';
-import { deleteDay, recurrentTaskRepo, taskRepo, teamRepo, teamsPerDayRepo } from './repositories';
+import {
+  deleteDay,
+  recordDay,
+  recurrentTaskRepo,
+  taskHistoryRepo,
+  taskRepo,
+  teamRepo,
+  teamDayEmployeesHistoryRepo,
+  teamDayEmployeesRepo,
+} from './repositories';
 
 export interface CloseDayResult {
   date: string;
@@ -25,12 +34,13 @@ export async function closeDay(date: string): Promise<CloseDayResult> {
     // Serializes concurrent runs for the same day (e.g. a retried cron).
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`close-day:${date}`}))`);
 
-    const [dayTasks, recurrent, teams, rosters, closed] = await Promise.all([
+    const [dayTasks, recurrent, teams, rosters, closedRosters, closedTasks] = await Promise.all([
       taskRepo.list({ date }),
       recurrentTaskRepo.list({}),
       teamRepo.list(),
-      teamsPerDayRepo.list({ date }),
-      tx.select({ date: teamsPerDayHistory.date }).from(teamsPerDayHistory).where(eq(teamsPerDayHistory.date, date)),
+      teamDayEmployeesRepo.list({ date }),
+      teamDayEmployeesHistoryRepo.list({ date }),
+      taskHistoryRepo.list({ date }),
     ]);
 
     const plan = planDayClosing({
@@ -39,7 +49,8 @@ export async function closeDay(date: string): Promise<CloseDayResult> {
       recurrentTasks: recurrent as unknown as RecurrentTask[],
       teams: teams as unknown as Team[],
       roster: rosters[0],
-      alreadyClosed: closed.length > 0,
+      // Same rule as the browser: anything in history means the day was closed.
+      alreadyClosed: closedRosters.length > 0 || closedTasks.length > 0,
     });
 
     if (plan.history.length) {
@@ -65,7 +76,7 @@ export async function closeDay(date: string): Promise<CloseDayResult> {
         .onConflictDoNothing();
     }
     if (plan.teamsHistory) {
-      await tx.insert(teamsPerDayHistory).values(plan.teamsHistory).onConflictDoNothing();
+      await recordDay(tx, plan.teamsHistory);
     }
     if (plan.taskIds.length) {
       await tx.delete(taskEmployees).where(inArray(taskEmployees.taskId, plan.taskIds));

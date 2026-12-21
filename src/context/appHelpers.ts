@@ -1,6 +1,6 @@
 import React from 'react';
-import { Client, Task, Team, TeamsPerDayHistory, ToastLog } from '../types';
-import { INITIAL_TEAMS, INITIAL_TEAMS_PER_DAY } from '../utils';
+import { Client, Task, Team, TeamDayEmployeesHistory, ToastLog } from '../types';
+import { INITIAL_TEAMS, INITIAL_TEAM_DAY_EMPLOYEES } from '../utils';
 import { dateConfig } from '../config/dateConfig';
 
 export interface ToastMessage {
@@ -14,7 +14,7 @@ export type TeamMembersByDate = Record<string, Record<string, string[]>>;
 
 export function getInitialTeamMembersMapping(): TeamMembersByDate {
   const mapping: TeamMembersByDate = {};
-  INITIAL_TEAMS_PER_DAY.forEach((item) => {
+  INITIAL_TEAM_DAY_EMPLOYEES.forEach((item) => {
     let dateStr = '';
     if (typeof item.date === 'string') {
       dateStr = item.date;
@@ -61,17 +61,17 @@ export function getInitialTeamMembersMapping(): TeamMembersByDate {
 export interface TeamMembersSource {
   todayDate: string;
   teams: Team[];
-  teamsPerDayHistory: TeamsPerDayHistory[];
+  teamDayEmployeesHistory: TeamDayEmployeesHistory[];
   teamMembersByDate: TeamMembersByDate;
 }
 
 export function resolveTeamMembersForDate(
   date: string,
   teamId: string,
-  { todayDate, teams, teamsPerDayHistory, teamMembersByDate }: TeamMembersSource
+  { todayDate, teams, teamDayEmployeesHistory, teamMembersByDate }: TeamMembersSource
 ): string[] {
   if (date < todayDate) {
-    const historyRecord = teamsPerDayHistory.find((h) => h.date === date);
+    const historyRecord = teamDayEmployeesHistory.find((h) => h.date === date);
     if (historyRecord) {
       const teamInHistory = historyRecord.teams.find((t) => {
         const origTeam = teams.find((ot) => ot.id === teamId);
@@ -82,20 +82,7 @@ export function resolveTeamMembersForDate(
       }
     }
   }
-  if (teamMembersByDate[date] && teamMembersByDate[date][teamId] !== undefined) {
-    return teamMembersByDate[date][teamId];
-  }
-  if (teamMembersByDate[todayDate] && teamMembersByDate[todayDate][teamId] !== undefined) {
-    return teamMembersByDate[todayDate][teamId];
-  }
-  const initialMapping = getInitialTeamMembersMapping();
-  if (initialMapping[date] && initialMapping[date][teamId] !== undefined) {
-    return initialMapping[date][teamId];
-  }
-  if (initialMapping[todayDate] && initialMapping[todayDate][teamId] !== undefined) {
-    return initialMapping[todayDate][teamId];
-  }
-  return [];
+  return teamMembersByDate[date]?.[teamId] ?? [];
 }
 
 export function resolveTaskName(t: Partial<Task> | null, clients: Client[]): string {

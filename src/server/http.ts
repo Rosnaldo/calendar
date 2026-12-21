@@ -46,7 +46,7 @@ function pgConstraint(err: unknown): string | undefined {
 /** Friendlier messages for specific constraints. */
 const constraintMessages: Record<string, string> = {
   team_day_employees_one_team_per_day: 'Empregado já está alocado em outra equipe nesse dia',
-  teams_per_day_history_pkey: 'Já existe histórico de escala para essa data; use PUT ou PATCH',
+  team_day_employees_history_one_team_per_day: 'Empregado já está registrado em outra equipe nesse dia',
 };
 
 function pgDetail(err: unknown): string | undefined {

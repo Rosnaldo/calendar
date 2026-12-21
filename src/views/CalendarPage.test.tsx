@@ -112,7 +112,7 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
       resetTeamMembersByDate: jest.fn(),
       historicalTasks: [],
       setHistoricalTasks: jest.fn(),
-      teamsPerDayHistory: [],
+      teamDayEmployeesHistory: [],
       concludedDays: [],
       setConcludedDays: jest.fn(),
       addToast: jest.fn(),

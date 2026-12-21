@@ -31,7 +31,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     employees = [],
     teams = [],
     clients = [],
-    teamsPerDayHistory = [],
+    teamDayEmployeesHistory = [],
     teamMembersByDate = {},
     TODAY_DATE = '',
     selectedDate = '',
@@ -48,7 +48,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     resolveTeamMembersForDate(date, teamId, {
       todayDate: TODAY_DATE,
       teams,
-      teamsPerDayHistory,
+      teamDayEmployeesHistory,
       teamMembersByDate,
     });
 

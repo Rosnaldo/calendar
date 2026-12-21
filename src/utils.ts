@@ -1,4 +1,4 @@
-import { Team, Task, Client, RecurrentTask, Weekday, Employee, ExclusionRule, TeamsPerDay, AnyTask } from './types';
+import { Team, Task, Client, RecurrentTask, Weekday, Employee, ExclusionRule, TeamDayEmployees, AnyTask } from './types';
 import { dateConfig } from './config/dateConfig';
 
 // Employees assigned to a task (recurrent tasks have none of their own)
@@ -284,7 +284,7 @@ export const COLOR_CLASSES: Record<
   },
 };
 
-export const INITIAL_TEAMS_PER_DAY: TeamsPerDay[] = [
+export const INITIAL_TEAM_DAY_EMPLOYEES: TeamDayEmployees[] = [
   {
     date: dateConfig.getDefaultDate(),
     teams: [

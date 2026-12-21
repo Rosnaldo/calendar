@@ -1,13 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Task, Team, Client, Employee, ExclusionRule, ToastLog, RecurrentTask, TaskHistory, TeamsPerDayHistory, AnyTask } from '../types';
+import { Task, Team, Client, Employee, ExclusionRule, ToastLog, RecurrentTask, TaskHistory, TeamDayEmployeesHistory, AnyTask } from '../types';
 import { useTaskStore } from '../store/useTaskStore';
 import { useEmployeeStore } from '../store/useEmployeeStore';
 import { useTeamStore } from '../store/useTeamStore';
 import { useClientStore } from '../store/useClientStore';
 import { useAppDayStore } from '../store/useAppDayStore';
 import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
-import { useTeamsPerDayStore } from '../store/useTeamsPerDayStore';
-import { useTeamsPerDayHistoryStore } from '../store/useTeamsPerDayHistoryStore';
+import { useTeamDayEmployeesStore } from '../store/useTeamDayEmployeesStore';
+import { useTeamDayEmployeesHistoryStore } from '../store/useTeamDayEmployeesHistoryStore';
 import { INITIAL_TEAMS, isTaskOnDate } from '../utils';
 import { dateConfig } from '../config/dateConfig';
 import {
@@ -35,7 +35,7 @@ interface AppContextType {
   setExceptRecurrentTasks: React.Dispatch<React.SetStateAction<ExclusionRule[]>>;
   historicalTasks: TaskHistory[];
   setHistoricalTasks: React.Dispatch<React.SetStateAction<TaskHistory[]>>;
-  teamsPerDayHistory: TeamsPerDayHistory[];
+  teamDayEmployeesHistory: TeamDayEmployeesHistory[];
   concludedDays: string[];
   setConcludedDays: React.Dispatch<React.SetStateAction<string[]>>;
   selectedDate: string;
@@ -82,14 +82,14 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 type Exclusion = ExclusionRule & { recurrentTaskId: string };
 
 /** All exclusions of the recurrent tasks, tagged with their task id. */
-export function exclusionsOf(recurrentTasks: RecurrentTask[]): Exclusion[] {
+function exclusionsOf(recurrentTasks: RecurrentTask[]): Exclusion[] {
   return recurrentTasks.flatMap((r) =>
     (r.exceptions?.exclusions ?? []).map((e) => ({ id: e.id, date: e.date, recurrentTaskId: r.id })),
   );
 }
 
 /** Writes a flat exclusion list back into each recurrent task (unchanged tasks keep their identity). */
-export function withExclusions(recurrentTasks: RecurrentTask[], list: ExclusionRule[]): RecurrentTask[] {
+function withExclusions(recurrentTasks: RecurrentTask[], list: ExclusionRule[]): RecurrentTask[] {
   const byTask = new Map<string, ExclusionRule[]>();
   for (const e of list as Exclusion[]) {
     if (!e.recurrentTaskId) continue;
@@ -111,12 +111,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const TODAY_DATE = todayDate;
 
   // Rosters per date and their frozen history live in stores that save to the API.
-  const teamMembersByDate = useTeamsPerDayStore((state) => state.teamMembersByDate);
-  const setTeamMembers = useTeamsPerDayStore((state) => state.setTeamMembers);
-  const replaceAllTeamsPerDay = useTeamsPerDayStore((state) => state.replaceAllTeamsPerDay);
-  const teamsPerDayHistory = useTeamsPerDayHistoryStore((state) => state.teamsPerDayHistory);
-  const updateTeamsPerDayHistory = useTeamsPerDayHistoryStore((state) => state.updateTeamsPerDayHistory);
-  const replaceAllTeamsPerDayHistory = useTeamsPerDayHistoryStore((state) => state.replaceAllTeamsPerDayHistory);
+  const teamMembersByDate = useTeamDayEmployeesStore((state) => state.teamMembersByDate);
+  const setTeamMembers = useTeamDayEmployeesStore((state) => state.setTeamMembers);
+  const replaceAllTeamDayEmployees = useTeamDayEmployeesStore((state) => state.replaceAllTeamDayEmployees);
+  const teamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.teamDayEmployeesHistory);
+  const updateTeamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.updateTeamDayEmployeesHistory);
+  const replaceAllTeamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.replaceAllTeamDayEmployeesHistory);
 
   // Moved getTeamMembersForDate, handleSaveTeamMembersForDate, resetTeamMembersByDate downstream to avoid Temporal Dead Zone (TDZ)
 
@@ -218,7 +218,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const getEmpIdsForTeamAndDate = (date: string, teamId: string): string[] => {
       if (date < TODAY_DATE) {
-        const historyRecord = teamsPerDayHistory.find((h) => h.date === date);
+        const historyRecord = teamDayEmployeesHistory.find((h) => h.date === date);
         if (historyRecord) {
           const teamInHistory = historyRecord.teams.find((t) => {
             const origTeam = teams.find((ot) => ot.id === teamId);
@@ -247,7 +247,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         employees: emps
       };
     });
-  }, [tasks, historicalTasks, selectedDate, isPastDay, isDayConcluded, exceptRecurrentTasks, employees, teamMembersByDate, teamsPerDayHistory, teams]);
+  }, [tasks, historicalTasks, selectedDate, isPastDay, isDayConcluded, exceptRecurrentTasks, employees, teamMembersByDate, teamDayEmployeesHistory, teams]);
 
   // Auto-conclude/freeze past days implicitly when viewed or loaded
   useEffect(() => {
@@ -255,7 +255,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Already frozen before (history exists): only mark it, never rebuild it
       // from the live tasks, which would overwrite the saved history.
       const alreadyRecorded =
-        teamsPerDayHistory.some((h) => h.date === selectedDate) ||
+        teamDayEmployeesHistory.some((h) => h.date === selectedDate) ||
         historicalTasks.some((t) => t.date === selectedDate);
       if (alreadyRecorded) {
         setConcludedDays((prev) => (prev.includes(selectedDate) ? prev : [...prev, selectedDate]));
@@ -283,7 +283,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Remove single-day tasks for selectedDate from active tasks store
       setTasks(prev => prev.filter(t => (t as RecurrentTask).isRecurrent || t.date !== selectedDate));
 
-      // Capture TeamsPerDay configuration as history
+      // Capture TeamDayEmployees configuration as history
       const teamsList = teams.map(t => {
         const empIds = teamMembersByDate[selectedDate]?.[t.id] || [];
         const emps = empIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
@@ -292,7 +292,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           employees: emps
         };
       });
-      updateTeamsPerDayHistory(selectedDate, teamsList);
+      updateTeamDayEmployeesHistory(selectedDate, teamsList);
 
       setConcludedDays(prev => {
         if (!prev.includes(selectedDate)) {
@@ -301,7 +301,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return prev;
       });
     }
-  }, [selectedDate, isPastDay, concludedDays, tasks, exceptRecurrentTasks, teams, employees, teamMembersByDate, teamsPerDayHistory, historicalTasks]);
+  }, [selectedDate, isPastDay, concludedDays, tasks, exceptRecurrentTasks, teams, employees, teamMembersByDate, teamDayEmployeesHistory, historicalTasks]);
 
   // Helper Toast Notifications
   const addToast = (type: ToastMessage['type'], title: string, description: string) =>
@@ -339,7 +339,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getTeamMembersForDate = (date: string, teamId: string): string[] =>
-    resolveTeamMembersForDate(date, teamId, { todayDate: TODAY_DATE, teams, teamsPerDayHistory, teamMembersByDate });
+    resolveTeamMembersForDate(date, teamId, { todayDate: TODAY_DATE, teams, teamDayEmployeesHistory, teamMembersByDate });
 
   const handleSaveTeamMembersForDate = (date: string, teamId: string, employeeIds: string[]) => {
     if (date < TODAY_DATE) {
@@ -350,8 +350,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resetTeamMembersByDate = () => {
-    replaceAllTeamsPerDay(getInitialTeamMembersMapping());
-    replaceAllTeamsPerDayHistory([]);
+    replaceAllTeamDayEmployees(getInitialTeamMembersMapping());
+    replaceAllTeamDayEmployeesHistory([]);
   };
 
   return (
@@ -369,7 +369,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setExceptRecurrentTasks,
         historicalTasks,
         setHistoricalTasks,
-        teamsPerDayHistory,
+        teamDayEmployeesHistory,
         concludedDays,
         setConcludedDays,
         selectedDate,

@@ -64,6 +64,13 @@
       "when": 1797885093012,
       "tag": "0008_auth_neon_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797885577763,
+      "tag": "0009_rate_limit_id_default",
+      "breakpoints": true
     }
   ]
 }

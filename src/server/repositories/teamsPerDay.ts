@@ -1,11 +1,11 @@
 import 'server-only';
 import { and, asc, eq, gte, inArray, lte, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import { db } from '../db';
-import { employees, teamDayEmployees, teamDays, teams } from '../db/schema';
-import type { TeamsPerDay } from '../types';
-import { dateParam, handle, HttpError, notFound, parseBody, parseQuery, type DateContext } from './http';
-import * as v from './validation';
+import { db } from '../../db';
+import { employees, teamDayEmployees, teamDays, teams } from '../../db/schema';
+import type { TeamsPerDay } from '../../types';
+import { HttpError, notFound } from '../http';
+import type * as v from '../validation';
 
 type Roster = z.output<typeof v.teamsPerDayUpdate>['teams'];
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -143,31 +143,5 @@ export const teamsPerDayRepo = {
   remove: async (date: string) => {
     const deleted = await db.transaction((tx) => deleteDay(tx, date));
     if (!deleted.length) throw notFound('Escala não encontrada para essa data');
-  },
-};
-
-export const teamsPerDayRoutes = {
-  collection: {
-    GET: handle(async (req: Request) => Response.json(await list(parseQuery(req, v.dateRangeQuery)))),
-    POST: handle(async (req: Request) =>
-      Response.json(await teamsPerDayRepo.create(await parseBody(req, v.teamsPerDayCreate)), { status: 201 }),
-    ),
-  },
-  item: {
-    GET: handle(async (_req: Request, ctx: DateContext) => Response.json(await get(await dateParam(ctx)))),
-    PUT: handle(async (req: Request, ctx: DateContext) => {
-      const date = await dateParam(ctx);
-      const { teams: roster } = await parseBody(req, v.teamsPerDayUpdate);
-      return Response.json(await teamsPerDayRepo.replace(date, roster));
-    }),
-    PATCH: handle(async (req: Request, ctx: DateContext) => {
-      const date = await dateParam(ctx);
-      const { teams: roster } = await parseBody(req, v.teamsPerDayUpdate);
-      return Response.json(await teamsPerDayRepo.upsert(date, roster));
-    }),
-    DELETE: handle(async (_req: Request, ctx: DateContext) => {
-      await teamsPerDayRepo.remove(await dateParam(ctx));
-      return new Response(null, { status: 204 });
-    }),
   },
 };

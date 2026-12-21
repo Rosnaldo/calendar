@@ -4,8 +4,7 @@ import { db } from '../db';
 import { taskEmployees, taskHistory, tasks, teamsPerDayHistory } from '../db/schema';
 import { planDayClosing } from '../lib/dayClosing';
 import type { RecurrentTask, Task, Team } from '../types';
-import { recurrentTaskRepo, taskRepo, teamRepo } from './repositories';
-import { deleteDay, teamsPerDayRepo } from './teamsPerDay';
+import { deleteDay, recurrentTaskRepo, taskRepo, teamRepo, teamsPerDayRepo } from './repositories';
 
 export interface CloseDayResult {
   date: string;

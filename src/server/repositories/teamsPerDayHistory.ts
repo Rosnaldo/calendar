@@ -1,11 +1,11 @@
 import 'server-only';
 import { and, asc, eq, gte, lte, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import { db } from '../db';
-import { teamsPerDayHistory } from '../db/schema';
-import type { TeamsPerDayHistory } from '../types';
-import { dateParam, handle, notFound, parseBody, parseQuery, type DateContext } from './http';
-import * as v from './validation';
+import { db } from '../../db';
+import { teamsPerDayHistory } from '../../db/schema';
+import type { TeamsPerDayHistory } from '../../types';
+import { notFound } from '../http';
+import * as v from '../validation';
 
 type Roster = z.output<typeof v.teamsPerDayHistoryUpdate>['teams'];
 
@@ -86,33 +86,5 @@ export const teamsPerDayHistoryRepo = {
       .where(eq(teamsPerDayHistory.date, date))
       .returning({ date: teamsPerDayHistory.date });
     if (!deleted.length) throw notFoundForDate();
-  },
-};
-
-export const teamsPerDayHistoryRoutes = {
-  collection: {
-    GET: handle(async (req: Request) => Response.json(await list(parseQuery(req, v.dateRangeQuery)))),
-    POST: handle(async (req: Request) =>
-      Response.json(await teamsPerDayHistoryRepo.create(await parseBody(req, v.teamsPerDayHistoryCreate)), {
-        status: 201,
-      }),
-    ),
-  },
-  item: {
-    GET: handle(async (_req: Request, ctx: DateContext) => Response.json(await get(await dateParam(ctx)))),
-    PUT: handle(async (req: Request, ctx: DateContext) => {
-      const date = await dateParam(ctx);
-      const { teams } = await parseBody(req, v.teamsPerDayHistoryUpdate);
-      return Response.json(await teamsPerDayHistoryRepo.replace(date, teams));
-    }),
-    PATCH: handle(async (req: Request, ctx: DateContext) => {
-      const date = await dateParam(ctx);
-      const { teams } = await parseBody(req, v.teamsPerDayHistoryUpdate);
-      return Response.json(await teamsPerDayHistoryRepo.merge(date, teams));
-    }),
-    DELETE: handle(async (_req: Request, ctx: DateContext) => {
-      await teamsPerDayHistoryRepo.remove(await dateParam(ctx));
-      return new Response(null, { status: 204 });
-    }),
   },
 };

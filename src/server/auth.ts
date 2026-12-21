@@ -17,6 +17,12 @@ function createAuth() {
     }),
     // The neon_auth tables have uuid ids, made by the database.
     advanced: { database: { generateId: 'uuid' } },
+    // Users added in the Neon Auth dashboard have emailVerified false, and by
+    // default Better Auth then refuses to link their Google account
+    // (account_not_linked). Safe to allow: nobody can sign up, only admins create
+    // users. Deprecated in Better Auth: before upgrading past 1.7, mark those
+    // users verified instead (see scripts/user.ts).
+    account: { accountLinking: { requireLocalEmailVerified: false } },
     trustedOrigins: ownOrigins,
     socialProviders: {
       google: {

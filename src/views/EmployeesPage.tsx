@@ -7,6 +7,7 @@ import EmployeeFormModal from '../components/EmployeeFormModal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { useCanEdit } from '../lib/session';
 import { SearchInput, matchSearchQuery } from '../components/SearchInput';
+import { Pagination, usePagination } from '../components/Pagination';
 
 export default function EmployeesPage() {
   return (
@@ -38,6 +39,9 @@ function EmployeesPageContent() {
 
   const [deleteTargetEmployee, setDeleteTargetEmployee] = React.useState<Employee | null>(null);
 
+  const list = employees.filter((e) => matchSearchQuery([e.name, e.email, e.phone], employeeSearchQuery));
+  const pagination = usePagination(list);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Base de Empregados */}
@@ -54,7 +58,10 @@ function EmployeesPageContent() {
             <SearchInput
               placeholder="Filtrar empregados por nome, fone, e-mail..."
               value={employeeSearchQuery}
-              onChange={setEmployeeSearchQuery}
+              onChange={(query) => {
+                setEmployeeSearchQuery(query);
+                pagination.setPage(1);
+              }}
               className="w-full sm:w-72"
             />
 
@@ -87,10 +94,6 @@ function EmployeesPageContent() {
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm font-sans">
               {(() => {
-                const list = employees.filter((e) =>
-                  matchSearchQuery([e.name, e.email, e.phone], employeeSearchQuery)
-                );
-                
                 if (list.length === 0) {
                   return (
                     <tr>
@@ -105,7 +108,7 @@ function EmployeesPageContent() {
                   );
                 }
 
-                return list.map((employee) => (
+                return pagination.pageItems.map((employee) => (
                   <tr key={employee.id} className="hover:bg-slate-50/50 transition">
                     <td className="py-4 px-4 font-bold text-slate-900">
                       <div className="flex items-center gap-3">
@@ -167,6 +170,15 @@ function EmployeesPageContent() {
           </table>
         </div>
 
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          total={pagination.total}
+          onPageChange={pagination.setPage}
+          itemLabel="empregados"
+        />
+
       </div>
 
       <EmployeeFormModal
@@ -175,7 +187,11 @@ function EmployeesPageContent() {
           setEmployeeFormOpen(false);
           setEditingEmployee(null);
         }}
-        onSave={handleSaveEmployee}
+        onSave={(data) => {
+          handleSaveEmployee(data);
+          // A new record is added at the end of the list: show its page.
+          if (!data.id) pagination.setPage(Infinity);
+        }}
         employee={editingEmployee}
       />
 

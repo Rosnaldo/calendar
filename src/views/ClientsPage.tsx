@@ -7,6 +7,7 @@ import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { Client } from '../types';
 import { useCanEdit } from '../lib/session';
 import { SearchInput, matchSearchQuery } from '../components/SearchInput';
+import { Pagination, usePagination } from '../components/Pagination';
 
 export default function ClientsPage() {
   return (
@@ -36,6 +37,9 @@ function ClientsPageContent() {
   } = useClientModal();
 
   const [deleteTargetClient, setDeleteTargetClient] = React.useState<Client | null>(null);
+
+  const list = clients.filter((c) => matchSearchQuery([c.name, c.email, c.phone, c.address, c.addressComplement], clientSearchQuery));
+  const pagination = usePagination(list);
 
   const tableContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -126,7 +130,10 @@ function ClientsPageContent() {
             <SearchInput
               placeholder="Filtrar clientes por nome, endereço, e-mail..."
               value={clientSearchQuery}
-              onChange={setClientSearchQuery}
+              onChange={(query) => {
+                setClientSearchQuery(query);
+                pagination.setPage(1);
+              }}
               className="w-full sm:w-72"
             />
 
@@ -171,13 +178,6 @@ function ClientsPageContent() {
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm font-sans">
               {(() => {
-                const list = clients.filter((c) =>
-                  matchSearchQuery(
-                    [c.name, c.email, c.phone, c.address, c.addressComplement],
-                    clientSearchQuery
-                  )
-                );
-                
                 if (list.length === 0) {
                   return (
                     <tr>
@@ -192,7 +192,7 @@ function ClientsPageContent() {
                   );
                 }
 
-                return list.map((client) => (
+                return pagination.pageItems.map((client) => (
                   <tr key={client.id} className="hover:bg-slate-50/50 transition">
                     <td className="py-4 px-4 font-bold text-slate-900">
                       <div className="flex items-center gap-3">
@@ -266,6 +266,15 @@ function ClientsPageContent() {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          total={pagination.total}
+          onPageChange={pagination.setPage}
+          itemLabel="clientes"
+        />
       </div>
 
       <ClientFormModal
@@ -274,7 +283,11 @@ function ClientsPageContent() {
           setIsClientFormOpen(false);
           setEditingClient(null);
         }}
-        onSave={handleSaveClient}
+        onSave={(data) => {
+          handleSaveClient(data);
+          // A new record is added at the end of the list: show its page.
+          if (!data.id) pagination.setPage(Infinity);
+        }}
         client={editingClient}
       />
 

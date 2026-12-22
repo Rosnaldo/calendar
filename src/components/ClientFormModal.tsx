@@ -35,7 +35,6 @@ export default function ClientFormModal({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
-  const [addressNumber, setAddressNumber] = useState('');
   const [addressComplement, setAddressComplement] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -50,14 +49,12 @@ export default function ClientFormModal({
         setEmail(client.email || '');
         setPhone(formatPhone(client.phone || ''));
         setAddress(client.address || '');
-        setAddressNumber(client.addressNumber || '');
         setAddressComplement(client.addressComplement || '');
       } else {
         setName('');
         setEmail('');
         setPhone('');
         setAddress('');
-        setAddressNumber('');
         setAddressComplement('');
       }
       setErrorMsg(null);
@@ -78,7 +75,6 @@ export default function ClientFormModal({
       email: email.trim() || undefined,
       phone: phone.trim() || undefined,
       address: address.trim() || undefined,
-      addressNumber: addressNumber.trim() || undefined,
       addressComplement: addressComplement.trim() || undefined,
     });
 
@@ -205,32 +201,17 @@ export default function ClientFormModal({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-1">
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 font-sans">
-                Número
-              </label>
-              <input
-                type="text"
-                placeholder="Ex: 123 ou S/N"
-                value={addressNumber}
-                onChange={(e) => setAddressNumber(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 transition"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 font-sans">
-                Complementos
-              </label>
-              <input
-                type="text"
-                placeholder="Ex: Apto 42, Bloco B"
-                value={addressComplement}
-                onChange={(e) => setAddressComplement(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 transition"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 font-sans">
+              Complementos
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: Apto 42, Bloco B"
+              value={addressComplement}
+              onChange={(e) => setAddressComplement(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 bg-white rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 transition"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

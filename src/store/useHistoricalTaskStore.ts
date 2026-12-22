@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { TaskHistory } from '../types';
 import { apiSend } from '../lib/api';
 import { registerCollection, resourceSaver, text } from './sync';
+import { clientSnapshot } from '../lib/clientSnapshot';
 
 export interface HistoricalTaskStoreState {
   historicalTasks: TaskHistory[];
@@ -106,7 +107,8 @@ registerCollection<TaskHistory>({
   payload: (t) => ({
     id: t.id,
     teamId: t.teamId ?? null,
-    clientId: t.clientId && t.clientId !== 'none' ? t.clientId : null,
+    // Copy of the client, kept as-is like employees.
+    client: clientSnapshot(t.client),
     date: t.date,
     startHour: t.startHour,
     duration: t.duration,

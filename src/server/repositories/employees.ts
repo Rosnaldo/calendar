@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, notInArray } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db } from '../../db';
 import {
@@ -10,7 +10,6 @@ import {
   taskEmployees,
   tasks,
   teamDayEmployees,
-  teamDayEmployeesHistory,
 } from '../../db/schema';
 import { describeDates, describeList, formatDay } from '../../lib/describeList';
 import { compact, HttpError, notFound } from '../http';
@@ -48,12 +47,11 @@ export const employeeRepo = {
       const [row] = await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, id)).for('update');
       if (!row) throw notFound('Empregado não encontrado');
 
-      // Closed days have their own frozen copy: a roster left behind does not count.
-      const closedDays = tx.select({ date: teamDayEmployeesHistory.date }).from(teamDayEmployeesHistory);
       const rosters = await tx
         .select({ date: teamDayEmployees.date })
         .from(teamDayEmployees)
-        .where(and(eq(teamDayEmployees.employeeId, id), notInArray(teamDayEmployees.date, closedDays)));
+        .where(eq(teamDayEmployees.employeeId, id))
+        .orderBy(asc(teamDayEmployees.date));
       if (rosters.length) {
         throw new HttpError(
           409,
@@ -97,8 +95,7 @@ export const employeeRepo = {
         );
       }
 
-      // What is left are closed days and ended recurrences, which no screen shows.
-      await tx.delete(teamDayEmployees).where(eq(teamDayEmployees.employeeId, id));
+      // What is left are ended recurrences, which no screen shows.
       await tx.delete(recurrentTaskEmployees).where(eq(recurrentTaskEmployees.employeeId, id));
       await tx.delete(employees).where(eq(employees.id, id));
     });

@@ -3,7 +3,8 @@
  * into frozen history. Pure functions, used by the daily job
  * (src/server/closeDay.ts), which closes the day before today.
  */
-import type { Employee, RecurrentTask, Task, TaskHistory, Team, TeamDayEmployees, TeamDayEmployeesHistory } from '../types';
+import type { Client, Employee, RecurrentTask, Task, TaskHistory, Team, TeamDayEmployees, TeamDayEmployeesHistory } from '../types';
+import { findClientSnapshot } from './clientSnapshot';
 import { isTaskOnDate } from '../utils';
 
 /** YYYY-MM-DD of `now` as seen in `timeZone`. */
@@ -27,6 +28,8 @@ export interface DayClosingInput {
   teams: Team[];
   /** Roster of `date`, if any team has one. */
   roster?: TeamDayEmployees;
+  /** Live clients: history keeps a copy of each task's client. */
+  clients?: Client[];
 }
 
 export interface DayClosing {
@@ -41,7 +44,7 @@ export interface DayClosing {
  * calendar shows (the ones chosen for a one-off or substitution task; otherwise
  * its team's roster for that day), and the roster of every team.
  */
-export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster }: DayClosingInput): DayClosing {
+export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster, clients = [] }: DayClosingInput): DayClosing {
   const slugOf = new Map(teams.map((t) => [t.id, t.slug]));
   const rosterBySlug = new Map((roster?.teams ?? []).map((t) => [t.slug, t.employees]));
 
@@ -57,7 +60,7 @@ export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster }: 
     ...oneOff.map((t) => ({
       id: `hist-${t.id}-${date}`,
       teamId: t.teamId,
-      clientId: t.clientId ?? null,
+      client: findClientSnapshot(t.clientId, clients),
       date,
       startHour: t.startHour,
       duration: t.duration,
@@ -71,7 +74,7 @@ export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster }: 
     ...occurrences.map((t) => ({
       id: `hist-${t.id}-${date}`,
       teamId: t.teamId,
-      clientId: t.clientId ?? null,
+      client: findClientSnapshot(t.clientId, clients),
       date,
       startHour: t.startHour,
       duration: t.duration,
@@ -97,13 +100,18 @@ export interface PlanDayClosingInput {
   teams: Team[];
   /** Live roster of `date`, if any. */
   roster?: TeamDayEmployees;
+  /** Live clients: history keeps a copy of each task's client. */
+  clients?: Client[];
   /** The day already has something in history: its recurrent occurrences were archived before. */
   alreadyClosed: boolean;
 }
 
 export interface PlannedDayClosing {
   history: TaskHistory[];
-  /** Roster history to create; null when the day was already closed. */
+  /**
+   * Roster to record in history; null when there is nothing to record (a day
+   * already closed with no live roster left). Rows already recorded are kept.
+   */
   teamsHistory: TeamDayEmployeesHistory | null;
   /** Live one-off tasks to delete once archived. */
   taskIds: string[];
@@ -115,19 +123,21 @@ export interface PlannedDayClosing {
  * Plans the closing of one day: its one-off tasks, recurrent occurrences and
  * roster go to history, and the live one-off tasks and roster are deleted.
  * On a day already closed, only what is left live (tasks or roster added
- * later) is handled, so running it again plans nothing.
+ * later) is archived, so a live roster is never deleted without being recorded,
+ * and running it again plans nothing.
  */
-export function planDayClosing({ date, tasks, recurrentTasks, teams, roster, alreadyClosed }: PlanDayClosingInput): PlannedDayClosing {
+export function planDayClosing({ date, tasks, recurrentTasks, teams, roster, clients, alreadyClosed }: PlanDayClosingInput): PlannedDayClosing {
   const day = buildDayClosing({
     date,
     tasks,
     recurrentTasks: alreadyClosed ? [] : recurrentTasks,
     teams,
     roster,
+    clients,
   });
   return {
     history: day.history,
-    teamsHistory: alreadyClosed ? null : { date, teams: day.teamsHistory },
+    teamsHistory: alreadyClosed && !roster ? null : { date, teams: day.teamsHistory },
     taskIds: day.closedTaskIds,
     deleteRoster: !!roster,
   };

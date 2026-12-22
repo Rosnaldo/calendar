@@ -67,7 +67,6 @@ registerCollection<Client>({
     id: c.id,
     name: c.name.trim(),
     address: text(c.address),
-    addressNumber: text(c.addressNumber),
     addressComplement: text(c.addressComplement),
     phone: text(c.phone),
     email: text(c.email),

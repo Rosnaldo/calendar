@@ -15,7 +15,12 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
-    "user": "tsx scripts/user.ts"
+    "user": "tsx scripts/user.ts",
+    "belasis:clients": "tsx scripts/webscrapping/scrapeClients.ts",
+    "belasis:tasks": "tsx scripts/webscrapping/scrapeTasks.ts",
+    "belasis:seed": "tsx scripts/webscrapping/seed.ts",
+    "belasis:calendar": "tsx scripts/webscrapping/scrapeCalendar.ts",
+    "belasis:map-calendar": "tsx scripts/webscrapping/mapCalendar.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.31",

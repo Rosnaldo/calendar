@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { Task, Team, Client, Employee, ExclusionRule, ToastLog, RecurrentTask, TaskHistory, TeamDayEmployeesHistory, AnyTask } from '../types';
 import { useTaskStore } from '../store/useTaskStore';
 import { useEmployeeStore } from '../store/useEmployeeStore';
@@ -16,7 +16,6 @@ import {
   getInitialTeamMembersMapping,
   resolveTeamMembersForDate,
   resolveTaskName,
-  employeesOnTask,
   pushToast,
 } from './appHelpers';
 
@@ -116,7 +115,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setTeamMembers = useTeamDayEmployeesStore((state) => state.setTeamMembers);
   const replaceAllTeamDayEmployees = useTeamDayEmployeesStore((state) => state.replaceAllTeamDayEmployees);
   const teamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.teamDayEmployeesHistory);
-  const updateTeamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.updateTeamDayEmployeesHistory);
   const replaceAllTeamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.replaceAllTeamDayEmployeesHistory);
 
   // Moved getTeamMembersForDate, handleSaveTeamMembersForDate, resetTeamMembersByDate downstream to avoid Temporal Dead Zone (TDZ)
@@ -217,24 +215,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dayTasks = tasks.filter((t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks));
     }
 
-    const getEmpIdsForTeamAndDate = (date: string, teamId: string): string[] => {
-      if (date < TODAY_DATE) {
-        const historyRecord = teamDayEmployeesHistory.find((h) => h.date === date);
-        if (historyRecord) {
-          const teamInHistory = historyRecord.teams.find((t) => {
-            const origTeam = teams.find((ot) => ot.id === teamId);
-            return t.slug === origTeam?.slug;
-          });
-          if (teamInHistory) {
-            return teamInHistory.employees.map((e) => e.id);
-          }
-        }
-      }
-      if (teamMembersByDate[date] && teamMembersByDate[date][teamId] !== undefined) {
-        return teamMembersByDate[date][teamId];
-      }
-      return [];
-    };
+    const getEmpIdsForTeamAndDate = (date: string, teamId: string): string[] =>
+      resolveTeamMembersForDate(date, teamId, { todayDate: TODAY_DATE, teams, teamDayEmployeesHistory, teamMembersByDate });
 
     return dayTasks.map(t => {
       if (!t.teamId) return { ...t, employees: [] };
@@ -249,61 +231,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     });
   }, [tasks, historicalTasks, selectedDate, isPastDay, isDayConcluded, exceptRecurrentTasks, employees, teamMembersByDate, teamDayEmployeesHistory, teams]);
-
-  // Auto-conclude/freeze past days implicitly when viewed or loaded
-  useEffect(() => {
-    if (isPastDay && !concludedDays.includes(selectedDate)) {
-      // Already frozen before (history exists): only mark it, never rebuild it
-      // from the live tasks, which would overwrite the saved history.
-      const alreadyRecorded =
-        teamDayEmployeesHistory.some((h) => h.date === selectedDate) ||
-        historicalTasks.some((t) => t.date === selectedDate);
-      if (alreadyRecorded) {
-        setConcludedDays((prev) => (prev.includes(selectedDate) ? prev : [...prev, selectedDate]));
-        return;
-      }
-
-      const liveTasksForDay = tasks.filter((t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks));
-      const flatHistorical: TaskHistory[] = liveTasksForDay.map(t => {
-        const histId = `hist-${t.id}-${selectedDate}-${Math.random().toString(36).substr(2, 5)}`;
-        const rTask = t as any;
-        return {
-          ...t,
-          id: histId,
-          date: selectedDate,
-          isRecurrent: !!rTask.isRecurrent,
-          recurrenceType: rTask.recurrenceType || undefined,
-          employees: employeesOnTask(t, teamMembersByDate[selectedDate]?.[t.teamId ?? ''] ?? [], employees),
-        } as TaskHistory;
-      });
-
-      setHistoricalTasks(prev => {
-        const filtered = prev.filter(t => t.date !== selectedDate);
-        return [...filtered, ...flatHistorical];
-      });
-
-      // Remove single-day tasks for selectedDate from active tasks store
-      setTasks(prev => prev.filter(t => (t as RecurrentTask).isRecurrent || t.date !== selectedDate));
-
-      // Capture TeamDayEmployees configuration as history
-      const teamsList = teams.map(t => {
-        const empIds = teamMembersByDate[selectedDate]?.[t.id] || [];
-        const emps = empIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
-        return {
-          slug: t.slug || t.name.toLowerCase().replace(/\s+/g, '-'),
-          employees: emps
-        };
-      });
-      updateTeamDayEmployeesHistory(selectedDate, teamsList);
-
-      setConcludedDays(prev => {
-        if (!prev.includes(selectedDate)) {
-          return [...prev, selectedDate];
-        }
-        return prev;
-      });
-    }
-  }, [selectedDate, isPastDay, concludedDays, tasks, exceptRecurrentTasks, teams, employees, teamMembersByDate, teamDayEmployeesHistory, historicalTasks]);
 
   // Helper Toast Notifications
   const addToast = (type: ToastMessage['type'], title: string, description: string) =>

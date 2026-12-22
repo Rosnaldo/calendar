@@ -173,7 +173,7 @@ function ClientsPageContent() {
               {(() => {
                 const list = clients.filter((c) =>
                   matchSearchQuery(
-                    [c.name, c.email, c.phone, c.address, c.addressNumber, c.addressComplement],
+                    [c.name, c.email, c.phone, c.address, c.addressComplement],
                     clientSearchQuery
                   )
                 );
@@ -228,9 +228,8 @@ function ClientsPageContent() {
                       {client.address ? (
                         <div className="flex items-center gap-1.5 max-w-sm">
                           <MapPin size={12} className="text-slate-400 shrink-0" />
-                          <span className="truncate text-slate-600 font-medium" title={`${client.address}${client.addressNumber ? `, nº ${client.addressNumber}` : ''}${client.addressComplement ? ` - ${client.addressComplement}` : ''}`}>
+                          <span className="truncate text-slate-600 font-medium" title={`${client.address}${client.addressComplement ? ` - ${client.addressComplement}` : ''}`}>
                             {client.address}
-                            {client.addressNumber ? `, nº ${client.addressNumber}` : ''}
                             {client.addressComplement ? ` - ${client.addressComplement}` : ''}
                           </span>
                         </div>

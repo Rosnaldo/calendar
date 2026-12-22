@@ -7,7 +7,7 @@ import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { dateFilters, hasFields, type DateRange } from './shared';
 
-const historyOut = (row: typeof taskHistory.$inferSelect) => compact(row, ['teamId', 'clientId']);
+const historyOut = (row: typeof taskHistory.$inferSelect) => compact(row, ['teamId', 'client']);
 
 export const taskHistoryRepo = {
   list: async (q: DateRange) =>

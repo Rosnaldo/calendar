@@ -54,6 +54,21 @@ describe('buildDayClosing', () => {
     ]);
   });
 
+  it('keeps a copy of each task\'s client instead of its id', () => {
+    const clients = [
+      { id: 'c1', name: 'Maria', address: 'Rua A, 10', phone: '11999', createdAt: 'x' } as never,
+      { id: 'c2', name: 'João' },
+    ];
+    const { history } = buildDayClosing({ date, tasks: [task()], recurrentTasks: [weekly()], teams, clients });
+    expect(history.map((h) => h.client)).toEqual([
+      { id: 'c1', name: 'Maria', address: 'Rua A, 10', phone: '11999' },
+      { id: 'c2', name: 'João' },
+    ]);
+    expect(history[0]).not.toHaveProperty('clientId');
+    // A client that no longer exists leaves no copy.
+    expect(buildDayClosing({ date, tasks: [task()], recurrentTasks: [], teams }).history[0].client).toBeNull();
+  });
+
   it('keeps the employees chosen for one-off and substitution tasks; recurrences use the roster', () => {
     const { history } = buildDayClosing({
       date,
@@ -111,7 +126,7 @@ describe('planDayClosing', () => {
     expect(plan.deleteRoster).toBe(false);
   });
 
-  it('on a day already closed, handles only leftovers and keeps the existing roster history', () => {
+  it('on a day already closed, archives only leftovers, a live roster included', () => {
     const plan = planDayClosing({
       date,
       tasks: [task({ id: 'late' })],
@@ -121,7 +136,8 @@ describe('planDayClosing', () => {
       alreadyClosed: true,
     });
     expect(plan.history.map((h) => h.id)).toEqual(['hist-late-2026-12-07']);
-    expect(plan.teamsHistory).toBeNull();
+    // Recorded before the live roster is deleted; recordDay keeps what history already has.
+    expect(plan.teamsHistory?.date).toBe(date);
     expect(plan.taskIds).toEqual(['late']);
     expect(plan.deleteRoster).toBe(true);
   });

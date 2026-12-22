@@ -10,15 +10,12 @@ import DatePicker from '../components/DatePicker';
 import TaskCreateChoiceModal from '../components/TaskCreateChoiceModal';
 import {
   Plus,
-  Play,
   Palette,
   ChevronLeft,
   ChevronRight,
   Repeat,
   ChevronDown,
   Printer,
-  Calendar as CalendarIcon,
-  Clock,
 } from 'lucide-react';
 import { useCanEdit } from '../lib/session';
 import { dateConfig } from '../config/dateConfig';
@@ -28,14 +25,12 @@ import {
   formatFriendlyDate,
   COLOR_CLASSES,
   getTaskColor,
-  isTaskOnDate,
 } from '../utils';
-import { employeesOnTask } from '../context/appHelpers';
-import { Task, RecurrentTask, TeamDayEmployees, Employee, TaskHistory } from '../types';
+import { clientOfTask } from '../lib/clientSnapshot';
+import { Task, TeamDayEmployees, Employee } from '../types';
 import { useTaskStore } from '../store/useTaskStore';
 import { useClientStore } from '../store/useClientStore';
 import { useEmployeeStore } from '../store/useEmployeeStore';
-import { useTeamDayEmployeesHistoryStore } from '../store/useTeamDayEmployeesHistoryStore';
 import { useApp } from '../context/AppContext';
 import { generateCalendarPdf } from '../utils/pdfGenerator';
 
@@ -410,7 +405,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
 
   const styles = COLOR_CLASSES[getTaskColor(task)];
   const is30Min = task.duration === 0.5;
-  const clientObj = task.clientId ? clients.find(c => c.id === task.clientId) : null;
+  // A history task carries its own copy of the client.
+  const clientObj = clientOfTask(task, clients);
   const clientName = clientObj ? clientObj.name : 'Limpeza de Residência';
   const canEdit = useCanEdit();
   const isReadOnly = isPastDay || isDayConcluded || !canEdit;
@@ -460,7 +456,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         <span>Resumo do Agendamento</span>
       </div>
       <div className="tooltip-scroll-container max-h-80 overflow-y-auto overscroll-y-contain pr-1.5 scrollbar-thin scrollbar-thumb-slate-200">
-        <TaskSummary clients={clients} teams={teams} task={task} tasks={tasks} />
+        <TaskSummary clients={clients} teams={teams} task={task} tasks={tasks} showClientContact />
       </div>
       {/* Tooltip Arrow */}
       <div style={arrowStyle} />
@@ -681,7 +677,6 @@ function CalendarPageContent() {
     draggingTask,
     handleDropRow,
     filteredTasksForDay,
-    TODAY_DATE,
     clients,
     triggerNewTaskOnRow,
   } = useCalendar();
@@ -726,7 +721,6 @@ function CalendarPageContent() {
 
   const {
     historicalTasks,
-    setHistoricalTasks,
     handleSaveHistoricalTask,
     handleDeleteHistoricalTask,
   } = useHistoricalTask();
@@ -739,11 +733,8 @@ function CalendarPageContent() {
 
   const {
     teamDayEmployeesHistory,
-    setConcludedDays,
     addToast,
-    setTodayDate,
     employees,
-    setTasks,
   } = useApp();
 
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = React.useState(false);
@@ -965,72 +956,6 @@ function CalendarPageContent() {
       };
     });
   }, [teams, employees, getTeamMembersForDate, teamMembersByDate]);
-
-  const convertTodayToHistory = () => {
-    const targetDate = TODAY_DATE;
-
-    // Grab all live tasks on targetDate
-    const liveTasksForTarget = tasks.filter((t) => isTaskOnDate(t, targetDate, exceptRecurrentTasks));
-
-    const flatHistorical: TaskHistory[] = liveTasksForTarget.map(t => {
-      const histId = `hist-${t.id}-${targetDate}-${Math.random().toString(36).substring(2, 7)}`;
-      const rTask = t as any;
-      return {
-        ...t,
-        id: histId,
-        date: targetDate,
-        isRecurrent: !!rTask.isRecurrent,
-        recurrenceType: rTask.recurrenceType || undefined,
-        employees: employeesOnTask(t, t.teamId ? getTeamMembersForDate(targetDate, t.teamId) : [], employees),
-      } as TaskHistory;
-    });
-
-    setHistoricalTasks(prev => {
-      const filtered = prev.filter(t => t.date !== targetDate);
-      return [...filtered, ...flatHistorical];
-    });
-
-    // Remove single-day tasks for targetDate from active tasks store
-    setTasks(prev => prev.filter(t => (t as RecurrentTask).isRecurrent || t.date !== targetDate));
-
-    setConcludedDays(prev => {
-      if (!prev.includes(targetDate)) {
-        return [...prev, targetDate];
-      }
-      return prev;
-    });
-
-    // Capture TeamDayEmployees configuration as history
-    const teamsList = teams.map(t => {
-      const empIds = getTeamMembersForDate(targetDate, t.id);
-      const emps = empIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
-      return {
-        slug: t.slug || t.name.toLowerCase().replace(/\s+/g, '-'),
-        employees: emps
-      };
-    });
-    useTeamDayEmployeesHistoryStore.getState().updateTeamDayEmployeesHistory(targetDate, teamsList);
-
-    // Advance today to the next day
-    const [year, month, day] = targetDate.split('-').map(Number);
-    const dateObj = new Date(year, month - 1, day + 1);
-    const nextY = dateObj.getFullYear();
-    const nextM = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const nextD = String(dateObj.getDate()).padStart(2, '0');
-    const nextDateStr = `${nextY}-${nextM}-${nextD}`;
-
-    setTodayDate(nextDateStr);
-    setSelectedDate(nextDateStr);
-
-    const formattedTarget = targetDate.split('-').reverse().join('/');
-    const formattedNext = nextDateStr.split('-').reverse().join('/');
-
-    addToast(
-      'success',
-      'Dia Concluído & Histórico Gravado',
-      `O dia ${formattedTarget} foi encerrado e gravado no histórico (${flatHistorical.length} cartão(ões)). O referencial do sistema agora é ${formattedNext}!`
-    );
-  };
 
   const handleCopyTasks = (data: any, setCopied: React.Dispatch<React.SetStateAction<boolean>>) => {
     navigator.clipboard.writeText(JSON.stringify(data, null, 2))
@@ -1509,70 +1434,6 @@ function CalendarPageContent() {
               </span>
               Painel do Desenvolvedor
             </h3>
-          </div>
-
-          {/* Sessão: Referencial (Hoje) / Histórico de Tarefas */}
-          <div className="bg-white border border-slate-200 shadow-sm rounded-xl p-5 mb-6" id="dev-reference-history-section">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-100">
-              <div>
-                <div className="flex items-center gap-2">
-                  <CalendarIcon size={16} className="text-indigo-600" />
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Sessão de Referencial (Hoje) & Histórico de Tarefas
-                  </h4>
-                </div>
-              </div>
-
-              {/* Botões de Ação do Referencial */}
-              {canEdit && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={convertTodayToHistory}
-                  id="btn-section-convert-today-history"
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 border border-emerald-500 rounded-lg hover:bg-emerald-700 active:bg-emerald-800 transition shadow-xs cursor-pointer whitespace-nowrap"
-                >
-                  <Play size={14} className="text-white fill-white shrink-0" />
-                  <span>Converter Hoje em Histórico e Avançar Dia</span>
-                </button>
-              </div>
-              )}
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Card 1: Dia Referencial de Hoje */}
-              <div className="bg-indigo-50/50 border border-indigo-100 rounded-xl p-4 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider font-mono flex items-center gap-1.5">
-                    <Clock size={12} />
-                    Dia Referencial de Hoje (Hoje)
-                  </span>
-                  <div className="text-xl font-extrabold text-slate-900 mt-1 flex items-center gap-2">
-                    {TODAY_DATE.split('-').reverse().join('/')}
-                    <span className="text-xs font-mono text-slate-500 font-normal">({TODAY_DATE})</span>
-                  </div>
-                </div>
-                <span className="text-xs font-medium px-2.5 py-1 bg-indigo-100 text-indigo-700 rounded-full border border-indigo-200 shrink-0">
-                  Referencial Ativo
-                </span>
-              </div>
-
-              {/* Card 2: Estado Guardado por AppDayState */}
-              <div className="bg-sky-50/50 border border-sky-100 rounded-xl p-4 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-[11px] font-semibold text-sky-600 uppercase tracking-wider font-mono flex items-center gap-1.5">
-                    <CalendarIcon size={12} />
-                    Estado Guardado por AppDayState
-                  </span>
-                  <div className="text-xl font-extrabold text-slate-900 mt-1 flex items-center gap-2">
-                    {selectedDate.split('-').reverse().join('/')}
-                    <span className="text-xs font-mono text-slate-500 font-normal">({selectedDate})</span>
-                  </div>
-                </div>
-                <span className="text-xs font-medium px-2.5 py-1 bg-sky-100 text-sky-700 rounded-full border border-sky-200 shrink-0 font-mono">
-                  AppDayState
-                </span>
-              </div>
-            </div>
           </div>
 
           {/* Paleta de Cores e Legenda */}

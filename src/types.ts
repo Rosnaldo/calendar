@@ -34,7 +34,6 @@ export interface Client {
   id: string;
   name: string;
   address?: string;
-  addressNumber?: string;
   addressComplement?: string;
   phone?: string;
   email?: string;
@@ -62,7 +61,12 @@ export interface Task {
   employees: Employee[];
 }
 
-export interface TaskHistory extends Task {
+/**
+ * A task of a closed day. Frozen: it keeps a copy of its client (`client`) and of
+ * who worked (`employees`), not references, so later edits or deletions don't change it.
+ */
+export interface TaskHistory extends Omit<Task, 'clientId'> {
+  client?: Client | null;
   isRecurrent?: boolean;
   recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
 }

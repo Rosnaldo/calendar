@@ -38,12 +38,21 @@ const employeeSnapshot = z.object({
   phone: z.string().optional(),
 });
 
+/** Copy of a client kept in task_history (same fields as the client). */
+const clientSnapshot = z.object({
+  id,
+  name: z.string(),
+  address: z.string().optional(),
+  addressComplement: z.string().optional(),
+  phone: z.string().optional(),
+  email: z.string().optional(),
+});
+
 // ---- Clients -----------------------------------------------------------------
 export const clientCreate = z.object({
   id: id.optional(),
   name: requiredName,
   address: optionalText,
-  addressNumber: optionalText,
   addressComplement: optionalText,
   phone: optionalText,
   email: optionalEmail,
@@ -154,9 +163,11 @@ export const recurrentTaskUpdate = recurrentTaskFields
   .refine(substitutionsWithinLimit, substitutionsWithinLimitMsg);
 
 // ---- Task history ------------------------------------------------------------
+const { clientId: _clientId, ...historyBase } = taskBase;
 const taskHistoryFields = z.object({
   id: id.optional(),
-  ...taskBase,
+  ...historyBase,
+  client: clientSnapshot.nullish(),
   isSubstitutionTask: z.boolean().optional(),
   recurrentTaskId: id.nullish(),
   originalDate: isoDay.nullish(),

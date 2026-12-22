@@ -10,3 +10,6 @@ coverage/
 next-env.d.ts
 *.tsbuildinfo
 .vercel
+
+# belasis scraped data (client names, addresses, phones)
+scripts/webscrapping/

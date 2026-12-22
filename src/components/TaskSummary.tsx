@@ -1,6 +1,7 @@
-import { User, Layers, Clock, Repeat, Users } from 'lucide-react';
+import { User, Layers, Clock, Repeat, Users, MapPin, Phone } from 'lucide-react';
 import { Client, Team, Weekday, RecurrentTask, Task, Employee, AnyTask } from '../types';
 import { formatHour } from '../utils';
+import { clientOfTask } from '../lib/clientSnapshot';
 
 interface TaskSummaryProps {
   clients: Client[];
@@ -21,6 +22,8 @@ interface TaskSummaryProps {
   title?: string;
   showTitle?: boolean;
   tasks?: AnyTask[];
+  /** Show the client's address and phone below the name. */
+  showClientContact?: boolean;
 }
 
 export default function TaskSummary({
@@ -41,6 +44,7 @@ export default function TaskSummary({
   title,
   showTitle = false,
   tasks,
+  showClientContact = false,
 }: TaskSummaryProps) {
   // Extract values, preferring props over task
   const hasTask = !!task;
@@ -90,7 +94,12 @@ export default function TaskSummary({
     ? propLocalSubstitutions 
     : (resolvedRecurrentTask?.exceptions?.substitutions || (task as any)?.exceptions?.substitutions || []);
 
-  const clientName = clients.find(c => c.id === cId)?.name || 'Nenhum';
+  // A history task carries its own copy of the client.
+  const client = propClientId === undefined ? clientOfTask(task, clients) : clients.find(c => c.id === cId);
+  const clientName = client?.name || 'Nenhum';
+  const clientAddress = client?.address
+    ? `${client.address}${client.addressComplement ? ` - ${client.addressComplement}` : ''}`
+    : '';
   const teamName = teams.find(t => t.id === tId)?.name || 'Sem Equipe (Não Atribuído)';
 
   const WEEKDAY_ORDER = [
@@ -123,6 +132,28 @@ export default function TaskSummary({
             {clientName}
           </div>
         </div>
+
+        {showClientContact && (
+          <>
+            <div id="summary-client-address" className="col-span-1 sm:col-span-2">
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1">
+                <MapPin size={11} className="text-slate-400 shrink-0" /> Endereço
+              </label>
+              <div className="text-xs text-slate-800 font-semibold font-sans break-words [word-break:break-word]">
+                {clientAddress || 'Não informado'}
+              </div>
+            </div>
+
+            <div id="summary-client-phone" className="col-span-1 sm:col-span-2">
+              <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1">
+                <Phone size={11} className="text-slate-400 shrink-0" /> Telefone
+              </label>
+              <div className="text-xs text-slate-800 font-semibold font-sans">
+                {client?.phone || 'Não informado'}
+              </div>
+            </div>
+          </>
+        )}
 
         <div id="summary-team">
           <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1">

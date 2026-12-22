@@ -1,5 +1,6 @@
 import React from 'react';
-import type { AnyTask, Client, Employee, RecurrentTask, Task, Team, TeamDayEmployeesHistory, ToastLog } from '../types';
+import type { AnyTask, Client, Employee, RecurrentTask, Task, TaskHistory, Team, TeamDayEmployeesHistory, ToastLog } from '../types';
+import { clientOfTask } from '../lib/clientSnapshot';
 import { INITIAL_TEAMS, INITIAL_TEAM_DAY_EMPLOYEES } from '../utils';
 import { dateConfig } from '../config/dateConfig';
 
@@ -65,22 +66,21 @@ export interface TeamMembersSource {
   teamMembersByDate: TeamMembersByDate;
 }
 
+/**
+ * Who is in a team on a date. A past day shows only its frozen roster
+ * (team_day_employees_history): a live roster left behind does not count, and a
+ * past day without history has empty teams.
+ */
 export function resolveTeamMembersForDate(
   date: string,
   teamId: string,
   { todayDate, teams, teamDayEmployeesHistory, teamMembersByDate }: TeamMembersSource
 ): string[] {
   if (date < todayDate) {
+    const slug = teams.find((t) => t.id === teamId)?.slug;
     const historyRecord = teamDayEmployeesHistory.find((h) => h.date === date);
-    if (historyRecord) {
-      const teamInHistory = historyRecord.teams.find((t) => {
-        const origTeam = teams.find((ot) => ot.id === teamId);
-        return t.slug === origTeam?.slug;
-      });
-      if (teamInHistory) {
-        return teamInHistory.employees.map((e) => e.id);
-      }
-    }
+    const teamInHistory = historyRecord?.teams.find((t) => t.slug === slug);
+    return teamInHistory?.employees.map((e) => e.id) ?? [];
   }
   return teamMembersByDate[date]?.[teamId] ?? [];
 }
@@ -95,9 +95,9 @@ export function employeesOnTask(task: AnyTask, teamMemberIds: string[], employee
   return teamMemberIds.flatMap((id) => employees.find((e) => e.id === id) ?? []);
 }
 
-export function resolveTaskName(t: Partial<Task> | null, clients: Client[]): string {
+export function resolveTaskName(t: Partial<Task | TaskHistory> | null, clients: Client[]): string {
   if (!t) return 'Limpeza de Residência';
-  const clientObj = t.clientId ? clients.find((c) => c.id === t.clientId) : null;
+  const clientObj = clientOfTask(t, clients);
   return clientObj ? clientObj.name : 'Agendamento de Residência';
 }
 

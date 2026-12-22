@@ -6,6 +6,7 @@ import { formatHour, getTimeSlots } from '../utils';
 import { X, Trash2, Save, Calendar, Clock, AlertCircle, User, Briefcase, FileText, Users, History } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useOptionalHistoricalTask } from '../context/HistoricalTaskContext';
+import { findClientSnapshot } from '../lib/clientSnapshot';
 
 interface HistoricalTaskModalProps {
   isOpen: boolean;
@@ -48,7 +49,7 @@ export default function HistoricalTaskModal({
   // Sync state with selected historical task
   useEffect(() => {
     if (isOpen && task) {
-      setClientId(task.clientId || 'none');
+      setClientId(task.client?.id || 'none');
       setTeamId(task.teamId || 'unassigned');
       setDate(task.date || TODAY_DATE);
       setStartHour(task.startHour);
@@ -114,6 +115,12 @@ export default function HistoricalTaskModal({
 
   if (!isOpen || !task) return null;
 
+  // The history keeps its own copy of the client: offer it even if the client
+  // was deleted since, and keep that copy unless another client is chosen.
+  const savedClient = task.client ?? null;
+  const clientOptions =
+    savedClient && !clients.some((c) => c.id === savedClient.id) ? [savedClient, ...clients] : clients;
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
@@ -123,7 +130,8 @@ export default function HistoricalTaskModal({
     }
 
     const assignedTeamId = teamId === 'unassigned' ? null : teamId;
-    const assignedClientId = clientId === 'none' ? null : clientId;
+    const assignedClient =
+      savedClient && savedClient.id === clientId ? savedClient : findClientSnapshot(clientId, clients);
 
     const success = onSave({
       id: task.id,
@@ -136,7 +144,7 @@ export default function HistoricalTaskModal({
       date,
       startHour,
       duration,
-      clientId: assignedClientId,
+      client: assignedClient,
       clientNotes: clientNotes.trim(),
       employees: employees.filter(
         (emp) => selectedEmployeeIds.includes(emp.id) && !busyEmployeeIds.has(emp.id)
@@ -240,7 +248,7 @@ export default function HistoricalTaskModal({
               </label>
               <ClientAutocomplete
                 id="historical-task-client-select"
-                clients={clients}
+                clients={clientOptions}
                 value={clientId}
                 onChange={(newId) => {
                   setClientId(newId);

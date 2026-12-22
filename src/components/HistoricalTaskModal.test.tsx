@@ -19,7 +19,7 @@ describe('HistoricalTaskModal - Edição de historicalTask', () => {
     date: historicalDate,
     startHour: 9.0,
     duration: 2.0,
-    clientId: 'client-1',
+    client: { id: 'client-1', name: 'Maria Oliveira', address: 'Rua A, 10' },
     clientNotes: 'Nota original do histórico',
     isRecurrent: true,
     recurrenceType: 'semanal',

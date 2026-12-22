@@ -3,8 +3,9 @@ import { inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { taskEmployees, taskHistory, tasks } from '../db/schema';
 import { planDayClosing } from '../lib/dayClosing';
-import type { RecurrentTask, Task, Team } from '../types';
+import type { Client, RecurrentTask, Task, Team } from '../types';
 import {
+  clientRepo,
   deleteDay,
   recordDay,
   recurrentTaskRepo,
@@ -34,23 +35,26 @@ export async function closeDay(date: string): Promise<CloseDayResult> {
     // Serializes concurrent runs for the same day (e.g. a retried cron).
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`close-day:${date}`}))`);
 
-    const [dayTasks, recurrent, teams, rosters, closedRosters, closedTasks] = await Promise.all([
+    const [dayTasks, recurrent, teams, rosters, closedRosters, closedTasks, clients] = await Promise.all([
       taskRepo.list({ date }),
       recurrentTaskRepo.list({}),
       teamRepo.list(),
       teamDayEmployeesRepo.list({ date }),
       teamDayEmployeesHistoryRepo.list({ date }),
       taskHistoryRepo.list({ date }),
+      clientRepo.list(),
     ]);
 
+    const alreadyClosed = closedRosters.length > 0 || closedTasks.length > 0;
     const plan = planDayClosing({
       date,
       tasks: dayTasks as unknown as Task[],
       recurrentTasks: recurrent as unknown as RecurrentTask[],
       teams: teams as unknown as Team[],
       roster: rosters[0],
+      clients: clients as unknown as Client[],
       // Same rule as the browser: anything in history means the day was closed.
-      alreadyClosed: closedRosters.length > 0 || closedTasks.length > 0,
+      alreadyClosed,
     });
 
     if (plan.history.length) {
@@ -60,7 +64,7 @@ export async function closeDay(date: string): Promise<CloseDayResult> {
           plan.history.map((h) => ({
             id: h.id,
             teamId: h.teamId,
-            clientId: h.clientId ?? null,
+            client: h.client ?? null,
             date: h.date,
             startHour: h.startHour,
             duration: h.duration,
@@ -88,7 +92,7 @@ export async function closeDay(date: string): Promise<CloseDayResult> {
 
     return {
       date,
-      closedNow: !!plan.teamsHistory,
+      closedNow: !alreadyClosed,
       historyTasks: plan.history.length,
       deletedTasks: plan.taskIds.length,
       deletedRoster: plan.deleteRoster,

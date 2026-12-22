@@ -114,7 +114,7 @@ it('editing a past task without touching its employees keeps them', () => {
   const onSave = jest.fn(() => true);
   open(
     <HistoricalTaskModal
-      isOpen onClose={jest.fn()} onSave={onSave} task={{ ...oneOff, id: 'h1', date: '2026-06-30' } as any}
+      isOpen onClose={jest.fn()} onSave={onSave} task={{ ...oneOff, id: 'h1', date: '2026-06-30', client: { id: 'client-1', name: 'Maria' } } as any}
       teams={useTeamStore.getState().teams} clients={[{ id: 'client-1', name: 'Maria' }]}
     />,
   );

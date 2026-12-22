@@ -12,7 +12,7 @@ describe('useHistoricalTaskStore', () => {
       date: '2026-06-20',
       startHour: 8.5,
       duration: 2.0,
-      clientId: 'client-1',
+      client: { id: 'client-1', name: 'Maria Oliveira', address: 'Rua A, 10' },
       clientNotes: 'Nova tarefa histórica',
       employees: [{ id: 'emp-1', name: 'Carlos Silva' }],
     });
@@ -35,7 +35,7 @@ describe('useHistoricalTaskStore', () => {
       date: '2026-06-21',
       startHour: 9.0,
       duration: 1.5,
-      clientId: 'client-1',
+      client: { id: 'client-1', name: 'Maria Oliveira', address: 'Rua A, 10' },
       clientNotes: 'Antes da edição',
       employees: [],
     });
@@ -78,7 +78,7 @@ describe('useHistoricalTaskStore', () => {
       date: '2026-06-22',
       startHour: 10.0,
       duration: 1.0,
-      clientId: 'client-1',
+      client: { id: 'client-1', name: 'Maria Oliveira', address: 'Rua A, 10' },
       employees: [],
     });
 

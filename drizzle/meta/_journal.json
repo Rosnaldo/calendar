@@ -71,6 +71,27 @@
       "when": 1797885577763,
       "tag": "0009_rate_limit_id_default",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797954673303,
+      "tag": "0010_drop_client_address_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797960462400,
+      "tag": "0011_task_history_client_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797960467771,
+      "tag": "0012_drop_task_history_client_id",
+      "breakpoints": true
     }
   ]
 }

@@ -6,3 +6,4 @@ export * from './tasks';
 export * from './teams';
 export * from './teamDayEmployees';
 export * from './teamDayEmployeesHistory';
+export * from './closedMonths';

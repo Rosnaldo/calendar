@@ -9,6 +9,7 @@ import { dateConfig } from '../config/dateConfig';
 import {
   queryKeys,
   useClientsQuery,
+  useClosedMonthsQuery,
   useEmployeesQuery,
   useRecurrentTasksQuery,
   useTaskHistoryQuery,
@@ -25,8 +26,11 @@ import { useTaskStore } from '../store/useTaskStore';
 import { useTeamStore } from '../store/useTeamStore';
 import { dayRosters, teamMembersByDateFromApi, useTeamDayEmployeesStore } from '../store/useTeamDayEmployeesStore';
 import { useTeamDayEmployeesHistoryStore } from '../store/useTeamDayEmployeesHistoryStore';
+import { useClosedMonthStore } from '../store/useClosedMonthStore';
+import { isDateClosed } from '../lib/closedMonths';
 import type {
   Client,
+  ClosedMonth,
   Employee,
   RecurrentTask,
   Task,
@@ -45,20 +49,20 @@ interface ServerData {
   taskHistory: TaskHistory[];
   teamDayEmployees: TeamDayEmployees[];
   teamDayEmployeesHistory: TeamDayEmployeesHistory[];
+  closedMonths: ClosedMonth[];
 }
 
 /** Session state of the app (AppContext) that is derived from the server data. */
 interface AppState {
-  setConcludedDays: (days: string[]) => void;
   setTodayDate: (date: string) => void;
 }
 
-/** First date from `from` on that is not concluded: the working "today". */
-function firstOpenDay(from: string, concluded: Set<string>): string {
+/** First date from `from` on that is not in a closed month: the working "today". */
+function firstOpenDay(from: string, closed: ReadonlySet<string>): string {
   const d = new Date(`${from}T12:00:00`);
   const fmt = () =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  while (concluded.has(fmt())) d.setDate(d.getDate() + 1);
+  while (isDateClosed(closed, fmt())) d.setDate(d.getDate() + 1);
   return fmt();
 }
 
@@ -78,29 +82,29 @@ function hydrate(data: ServerData, app: AppState) {
   useTeamDayEmployeesStore.getState().replaceAllTeamDayEmployees(members);
   useTeamDayEmployeesHistoryStore.getState().replaceAllTeamDayEmployeesHistory(data.teamDayEmployeesHistory);
 
-  // Concluded days have a frozen roster, frozen tasks or both.
-  const concluded = new Set([
-    ...data.teamDayEmployeesHistory.map((h) => h.date),
-    ...data.taskHistory.map((t) => t.date),
-  ]);
-  app.setConcludedDays([...concluded].sort());
-  app.setTodayDate(firstOpenDay(dateConfig.getDefaultDate(), concluded));
+  // The days of closed months are frozen in history.
+  useClosedMonthStore.getState().setClosedMonths(data.closedMonths);
+  app.setTodayDate(firstOpenDay(dateConfig.getDefaultDate(), useClosedMonthStore.getState().closedKeys));
 
   setBaseline('teams', data.teams.map((t, position) => ({ ...t, position })));
   setBaseline('clients', data.clients);
   setBaseline('employees', data.employees);
   setBaseline('tasks', data.tasks);
   setBaseline('recurrent-tasks', data.recurrentTasks);
-  setBaseline('task-history', data.taskHistory);
   setBaseline('team-day-employees', dayRosters(members));
-  setBaseline('team-day-employees-history', data.teamDayEmployeesHistory);
 }
 
 /**
  * Per sync collection: the query that lists it, and how to put a fresh server
  * response in the store (recording it as the server state).
  */
-const refetchers: Record<string, { key: readonly unknown[]; apply: (data: any) => void }> = {
+const refetchers: Record<string, { key: readonly unknown[]; apply: (data: any) => void; notSynced?: true }> = {
+  // Not sync collections (notSynced): only loaded, and reloaded after a month is closed (see CloseMonthPage).
+  'closed-months': {
+    key: queryKeys.closedMonths,
+    apply: (data: ClosedMonth[]) => useClosedMonthStore.getState().setClosedMonths(data),
+    notSynced: true,
+  },
   teams: {
     key: queryKeys.teams,
     apply: (data: Team[]) => {
@@ -138,10 +142,9 @@ const refetchers: Record<string, { key: readonly unknown[]; apply: (data: any) =
   },
   'task-history': {
     key: queryKeys.taskHistory(),
-    apply: (data: TaskHistory[]) => {
-      useHistoricalTaskStore.getState().setHistoricalTasks(data);
-      setBaseline('task-history', data);
-    },
+    // History is only loaded, never sent (a month goes to history on the server)
+    apply: (data: TaskHistory[]) => useHistoricalTaskStore.getState().setHistoricalTasks(data),
+    notSynced: true,
   },
   'team-day-employees': {
     key: queryKeys.teamDayEmployees(),
@@ -153,10 +156,9 @@ const refetchers: Record<string, { key: readonly unknown[]; apply: (data: any) =
   },
   'team-day-employees-history': {
     key: queryKeys.teamDayEmployeesHistory(),
-    apply: (data: TeamDayEmployeesHistory[]) => {
-      useTeamDayEmployeesHistoryStore.getState().replaceAllTeamDayEmployeesHistory(data);
-      setBaseline('team-day-employees-history', data);
-    },
+    apply: (data: TeamDayEmployeesHistory[]) =>
+      useTeamDayEmployeesHistoryStore.getState().replaceAllTeamDayEmployeesHistory(data),
+    notSynced: true,
   },
 };
 
@@ -165,7 +167,7 @@ const refetchers: Record<string, { key: readonly unknown[]; apply: (data: any) =
  * answer in the stores, unless the user changed that collection meanwhile
  * (those changes win; their own save triggers another refetch).
  */
-async function refetchCollections(queryClient: QueryClient, names: string[]) {
+export async function refetchCollections(queryClient: QueryClient, names: string[]) {
   await Promise.all(
     names.map(async (name) => {
       const refetcher = refetchers[name];
@@ -173,7 +175,7 @@ async function refetchCollections(queryClient: QueryClient, names: string[]) {
       await queryClient.invalidateQueries({ queryKey: refetcher.key, exact: true });
       const state = queryClient.getQueryState(refetcher.key);
       if (state?.status !== 'success' || state.fetchStatus !== 'idle') return;
-      if (hasPendingChanges(name)) return;
+      if (!refetcher.notSynced && hasPendingChanges(name)) return;
       refetcher.apply(state.data);
     }),
   );
@@ -189,6 +191,7 @@ const toServerData = (d: unknown[]): ServerData => ({
   taskHistory: d[5] as TaskHistory[],
   teamDayEmployees: d[6] as TeamDayEmployees[],
   teamDayEmployeesHistory: d[7] as TeamDayEmployeesHistory[],
+  closedMonths: d[8] as ClosedMonth[],
 });
 
 const failureMessage = (failures: SyncFailure[]) => {
@@ -199,8 +202,8 @@ const failureMessage = (failures: SyncFailure[]) => {
 
 /**
  * Loads every entity from the API into the stores, then keeps the server in
- * sync with them. Renders the page only after the first load, so nothing (e.g.
- * the auto-close of past days) runs on empty data.
+ * sync with them (history only loads: it is never sent). Renders the page only
+ * after the first load, so nothing runs on empty data.
  */
 export default function DataLoader({ children }: { children: React.ReactNode }) {
   const teams = useTeamsQuery();
@@ -211,12 +214,15 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
   const taskHistory = useTaskHistoryQuery();
   const teamDayEmployees = useTeamDayEmployeesQuery();
   const teamDayEmployeesHistory = useTeamDayEmployeesHistoryQuery();
+  const closedMonths = useClosedMonthsQuery();
   // Order matters: see toServerData.
-  const queries = [teams, clients, employees, tasks, recurrentTasks, taskHistory, teamDayEmployees, teamDayEmployeesHistory];
+  const queries = [
+    teams, clients, employees, tasks, recurrentTasks, taskHistory, teamDayEmployees, teamDayEmployeesHistory, closedMonths,
+  ];
 
   const queryClient = useQueryClient();
-  const { addToast, setConcludedDays, setTodayDate } = useApp();
-  const app: AppState = { setConcludedDays, setTodayDate };
+  const { addToast, setTodayDate } = useApp();
+  const app: AppState = { setTodayDate };
   const [ready, setReady] = useState(false);
   const loggedIn = useSession((s) => s.loggedIn);
 
@@ -254,7 +260,7 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
   });
 
   // Sync runs while the data is loaded, for logged-in users only: what changes in
-  // a visitor's stores (e.g. the auto-close of past days) stays in the browser. Tied to an effect (not started once)
+  // a visitor's stores stays in the browser. Tied to an effect (not started once)
   // so it restarts with the current handlers after a remount or Fast Refresh.
   useEffect(() => {
     if (!ready || !loggedIn) return;

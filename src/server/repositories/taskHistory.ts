@@ -6,6 +6,9 @@ import { taskHistory } from '../../db/schema';
 import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { dateFilters, hasFields, type DateRange } from './shared';
+import { assertMonthsClosed } from './closedMonths';
+
+const WHAT = 'Histórico não pode ser alterado';
 
 const historyOut = (row: typeof taskHistory.$inferSelect) => compact(row, ['teamId', 'client']);
 
@@ -26,12 +29,14 @@ export const taskHistoryRepo = {
   },
 
   create: async (data: z.output<typeof v.taskHistoryCreate>) => {
+    await assertMonthsClosed(db, [data.date], WHAT);
     const [row] = await db.insert(taskHistory).values(data).returning();
     return historyOut(row);
   },
 
   update: async (id: string, data: z.output<typeof v.taskHistoryUpdate>) => {
     if (!hasFields(data)) return taskHistoryRepo.get(id);
+    await assertMonthsClosed(db, [data.date], WHAT);
     const [row] = await db.update(taskHistory).set(data).where(eq(taskHistory.id, id)).returning();
     if (!row) throw notFound('Tarefa do histórico não encontrada');
     return historyOut(row);

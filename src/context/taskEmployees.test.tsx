@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import HistoricalTaskModal from '../components/HistoricalTaskModal';
 import SingleTaskModal from '../components/SingleTaskModal';
 import { useEmployeeStore } from '../store/useEmployeeStore';
 import { useTaskStore } from '../store/useTaskStore';
@@ -107,17 +106,4 @@ it('a substitution left with the whole team follows later changes to the schedul
   fireEvent.click(screen.getByRole('button', { name: /Salvar/ }));
   act(() => useTeamDayEmployeesStore.getState().setTeamMembers(date, 'team-1', ['e1', 'e2', 'e3']));
   expect(shown('s1')).toEqual(['Ana', 'Bia', 'Caio']);
-});
-
-it('editing a past task without touching its employees keeps them', () => {
-  setUp(oneOff);
-  const onSave = jest.fn(() => true);
-  open(
-    <HistoricalTaskModal
-      isOpen onClose={jest.fn()} onSave={onSave} task={{ ...oneOff, id: 'h1', date: '2026-06-30', client: { id: 'client-1', name: 'Maria' } } as any}
-      teams={useTeamStore.getState().teams} clients={[{ id: 'client-1', name: 'Maria' }]}
-    />,
-  );
-  fireEvent.click(screen.getByRole('button', { name: /Salvar/ }));
-  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ employees: [ana, bia] }));
 });

@@ -20,6 +20,7 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
     jest.clearAllMocks();
     (useApp as jest.Mock).mockReturnValue({
       TODAY_DATE: '2026-07-17',
+      isDateClosed: (date: string) => date < '2026-07-01', // months up to June are closed
     });
   });
 
@@ -465,8 +466,10 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       fireEvent.click(day('21/7/2026'));
       expect(day('21/7/2026')).not.toHaveClass('bg-sky-500');
 
-      // A past day can't get one
-      expect(day('15/7/2026')).toBeDisabled();
+      // A day of a closed month (June) can't get one; an earlier day of an open month can
+      expect(day('30/6/2026')).toBeDisabled();
+      expect(day('30/6/2026').getAttribute('title')).toContain('Mês fechado');
+      expect(day('15/7/2026')).not.toBeDisabled();
 
       // An occurrence still toggles its exclusion, not an addition
       fireEvent.click(day('24/7/2026'));

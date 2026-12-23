@@ -43,31 +43,9 @@ describe('useTeamDayEmployeesStore', () => {
 });
 
 describe('useTeamDayEmployeesHistoryStore', () => {
-  beforeEach(() => history().replaceAllTeamDayEmployeesHistory([]));
-
-  const teams = [{ slug: 'equipe-1', employees: [{ id: 'e1', name: 'João' }] }];
-
-  it('creates a date only once', () => {
-    expect(history().createTeamDayEmployeesHistory({ date: '2026-12-01', teams })).toBe(true);
-    expect(history().createTeamDayEmployeesHistory({ date: '2026-12-01', teams: [] })).toBe(false);
-    expect(history().teamDayEmployeesHistory).toEqual([{ date: '2026-12-01', teams }]);
-  });
-
-  it('updates an existing date in place, or adds it', () => {
-    history().createTeamDayEmployeesHistory({ date: '2026-12-01', teams });
-    history().createTeamDayEmployeesHistory({ date: '2026-12-02', teams });
-    history().updateTeamDayEmployeesHistory('2026-12-01', []);
-    history().updateTeamDayEmployeesHistory('2026-12-03', teams);
-    expect(history().teamDayEmployeesHistory.map((h) => [h.date, h.teams.length])).toEqual([
-      ['2026-12-01', 0],
-      ['2026-12-02', 1],
-      ['2026-12-03', 1],
-    ]);
-  });
-
-  it('deletes a date', () => {
-    history().createTeamDayEmployeesHistory({ date: '2026-12-01', teams });
-    history().deleteTeamDayEmployeesHistory('2026-12-01');
-    expect(history().teamDayEmployeesHistory).toEqual([]);
+  it('only holds what was loaded', () => {
+    const entries = [{ date: '2026-12-01', teams: [{ slug: 'equipe-1', employees: [{ id: 'e1', name: 'João' }] }] }];
+    history().replaceAllTeamDayEmployeesHistory(entries);
+    expect(history().teamDayEmployeesHistory).toBe(entries);
   });
 });

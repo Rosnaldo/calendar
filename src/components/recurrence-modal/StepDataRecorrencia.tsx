@@ -8,7 +8,7 @@ import { useRecurrence } from '../../context/RecurrenceContext';
 import { formatFriendlyDate, weekdayOccurrenceInMonth } from '../../utils';
 
 const StepDataRecorrencia: React.FC = () => {
-  const { TODAY_DATE } = useApp();
+  const { isDateClosed = () => false } = useApp();
   const [isLimiteCalendarOpen, setIsLimiteCalendarOpen] = React.useState(false);
   const {
     readOnly,
@@ -43,7 +43,7 @@ const StepDataRecorrencia: React.FC = () => {
           fullWidth
           value={date}
           disabled={readOnly}
-          isDateSelectable={(dateStr) => dateStr >= TODAY_DATE}
+          isDateSelectable={(dateStr) => !isDateClosed(dateStr)}
           onChange={(val) => {
             setDate(val);
             setErrorMsg(null);

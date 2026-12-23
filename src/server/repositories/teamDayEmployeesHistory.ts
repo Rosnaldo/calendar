@@ -6,6 +6,9 @@ import { teamDayEmployeesHistory as history, teams } from '../../db/schema';
 import type { TeamDayEmployeesHistory } from '../../types';
 import { HttpError, notFound } from '../http';
 import type * as v from '../validation';
+import { assertMonthsClosed } from './closedMonths';
+
+const WHAT = 'Histórico de escala não pode ser alterado';
 
 type Roster = TeamDayEmployeesHistory['teams'];
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -100,6 +103,7 @@ export const teamDayEmployeesHistoryRepo = {
 
   create: async ({ date, teams: roster }: z.output<typeof v.teamDayEmployeesHistoryCreate>) => {
     await db.transaction(async (tx) => {
+      await assertMonthsClosed(tx, [date], WHAT);
       const existing = await tx.select({ date: history.date }).from(history).where(eq(history.date, date)).limit(1);
       if (existing.length) {
         throw new HttpError(409, 'Já existe histórico de escala para essa data; use PUT ou PATCH');
@@ -112,6 +116,7 @@ export const teamDayEmployeesHistoryRepo = {
   /** PUT: the day ends up with exactly the teams listed. */
   replace: async (date: string, roster: Roster) => {
     await db.transaction(async (tx) => {
+      await assertMonthsClosed(tx, [date], WHAT);
       await tx.delete(history).where(eq(history.date, date));
       await writeTeams(tx, date, roster);
     });
@@ -120,7 +125,10 @@ export const teamDayEmployeesHistoryRepo = {
 
   /** PATCH: only the teams listed change. */
   merge: async (date: string, roster: Roster) => {
-    await db.transaction((tx) => writeTeams(tx, date, roster));
+    await db.transaction(async (tx) => {
+      await assertMonthsClosed(tx, [date], WHAT);
+      await writeTeams(tx, date, roster);
+    });
     return saved(date);
   },
 

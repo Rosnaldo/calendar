@@ -75,7 +75,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     clients = [],
     teamDayEmployeesHistory = [],
     teamMembersByDate = {},
-    TODAY_DATE = '',
+    isDateClosed = () => false,
     selectedDate = '',
     setToasts = () => {},
     setToastLogs = () => {},
@@ -88,7 +88,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
   const getTeamMembersForDate = (date: string, teamId: string): string[] =>
     resolveTeamMembersForDate(date, teamId, {
-      todayDate: TODAY_DATE,
+      isDateClosed,
       teams,
       teamDayEmployeesHistory,
       teamMembersByDate,
@@ -99,6 +99,12 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     taskData: Omit<Task, 'id' | 'employees'> & { id?: string; employees?: Employee[] },
     exceptionDates?: string[]
   ): boolean => {
+    // Tasks live only in open months: a closed month holds history, which is not edited.
+    const changedDate = taskData.isSubstitutionTask && taskData.originalDate ? taskData.originalDate : taskData.date;
+    if (isDateClosed(changedDate)) {
+      addToast('error', 'Mês Fechado', `O dia ${formatFriendlyDate(changedDate)} está num mês fechado e não pode ser alterado.`);
+      return false;
+    }
     // A substitution replaces an existing occurrence: it always stays on that occurrence's date.
     if (taskData.isSubstitutionTask && taskData.originalDate) {
       taskData = { ...taskData, date: taskData.originalDate };
@@ -368,6 +374,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const handleDeleteTask = (id: string, onlyThisDate?: string) => {
     const taskToDelete = tasks.find((t) => t.id === id);
     if (!taskToDelete) return;
+    const deletedDay = onlyThisDate ?? (taskToDelete.isRecurrent ? undefined : taskToDelete.date);
+    if (deletedDay && isDateClosed(deletedDay)) {
+      addToast('error', 'Mês Fechado', `O dia ${formatFriendlyDate(deletedDay)} está num mês fechado e não pode ser alterado.`);
+      return;
+    }
 
     if (taskToDelete.isSubstitutionTask) {
       const parentId = taskToDelete.recurrentTaskId;

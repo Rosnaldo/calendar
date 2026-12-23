@@ -1,10 +1,8 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarProvider, useCalendar } from '../context/CalendarContext';
-import { HistoricalTaskProvider, useHistoricalTask } from '../context/HistoricalTaskContext';
 import { TaskProvider, useTask } from '../context/TaskContext';
 import { TaskModalProvider, useTaskModal } from '../context/TaskModalContext';
-import { HistoricalTaskModalProvider, useHistoricalTaskModal } from '../context/HistoricalTaskModalContext';
 import { TeamProvider, useOptionalTeam, useTeam } from '../context/TeamContext';
 import DatePicker from '../components/DatePicker';
 import TaskCreateChoiceModal from '../components/TaskCreateChoiceModal';
@@ -31,6 +29,7 @@ import { clientOfTask } from '../lib/clientSnapshot';
 import { Task, TeamDayEmployees, Employee, RecurrentTask, AnyTask } from '../types';
 import { CalendarGrid } from '../components/recurrence-modal/InlineCalendar';
 import { useDragScroll } from '../hooks/useDragScroll';
+import { useClosedMonthStore } from '../store/useClosedMonthStore';
 import { useTaskStore } from '../store/useTaskStore';
 import { useClientStore } from '../store/useClientStore';
 import { useEmployeeStore } from '../store/useEmployeeStore';
@@ -41,7 +40,6 @@ import { generateCalendarPdf } from '../utils/pdfGenerator';
 import TaskEditChoiceModal from '../components/TaskEditChoiceModal';
 import TaskModal from '../components/recurrence-modal/TaskModal';
 import SingleTaskModal from '../components/SingleTaskModal';
-import HistoricalTaskModal from '../components/HistoricalTaskModal';
 import TeamMembersModal from '../components/TeamMembersModal';
 import TaskSummary from '../components/TaskSummary';
 
@@ -147,7 +145,6 @@ interface TaskCardProps {
 
 function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const {
-    isPastDay,
     isDayConcluded,
     resizingTaskId,
     handleResizeStart,
@@ -302,7 +299,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
     if (!cardRef.current) return;
     const rect = cardRef.current.getBoundingClientRect();
     // w-72 (288px), or sm:w-[36rem] (576px) with the calendar in a second column
-    const tooltipWidth = tooltipRef.current?.offsetWidth || (window.innerWidth >= 640 ? 576 : 288);
+    const tooltipWidth = tooltipRef.current?.offsetWidth || (window.innerWidth >= 640 && showTooltipCalendar ? 576 : 288);
     const tooltipHeight = tooltipRef.current ? tooltipRef.current.offsetHeight : 340;
 
     let positionClass: 'right' | 'left' = 'right';
@@ -435,7 +432,9 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const clientObj = clientOfTask(task, clients);
   const clientName = clientObj ? clientObj.name : 'Limpeza de Residência';
   const canEdit = useCanEdit();
-  const isReadOnly = isPastDay || isDayConcluded || !canEdit;
+  const isReadOnly = isDayConcluded || !canEdit;
+  // A closed day shows its history: the recurrence calendar does not apply to it
+  const showTooltipCalendar = !isDayConcluded;
 
   const cardRect = cardRef.current?.getBoundingClientRect();
   const tooltipHeight = tooltipRef.current?.offsetHeight || 340;
@@ -482,12 +481,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         top: `${coords.top}px`,
         left: `${coords.left}px`,
       }}
-      className="z-[9999] bg-white text-slate-800 p-4 rounded-2xl shadow-2xl border-2 border-slate-900/10 w-72 sm:w-[36rem] pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+      className={`z-[9999] bg-white text-slate-800 p-4 rounded-2xl shadow-2xl border-2 border-slate-900/10 w-72 ${showTooltipCalendar ? 'sm:w-[36rem]' : ''} pointer-events-auto animate-in fade-in zoom-in-95 duration-150`}
     >
-      <div className="text-[10px] font-extrabold text-slate-900 uppercase tracking-widest mb-2.5 pb-1.5 border-b border-slate-100 flex items-center gap-1.5 font-sans">
-        <span className="w-2 h-2 rounded-full bg-slate-500 animate-pulse" />
-        <span>Resumo do Agendamento</span>
-      </div>
       <div
         ref={tooltipScrollRef}
         {...tooltipDragHandlers}
@@ -496,11 +491,12 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         }`}
       >
         {/* Two columns: details on the left, calendar on the right (stacked on small screens) */}
-        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_17rem] gap-4">
+        <div className={`grid grid-cols-1 gap-4 ${showTooltipCalendar ? 'sm:grid-cols-[minmax(0,1fr)_17rem]' : ''}`}>
           <div className="min-w-0">
             <TaskSummary clients={clients} teams={teams} task={task} tasks={tasks} showClientContact />
           </div>
 
+          {showTooltipCalendar && (
           <div className="pt-3 border-t border-slate-100 sm:pt-0 sm:border-t-0 sm:pl-4 sm:border-l">
             <CalendarGrid
               id={`tooltip-calendar-${task.id}`}
@@ -546,6 +542,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
       {/* Tooltip Arrow */}
@@ -739,13 +736,9 @@ export default function CalendarPage() {
   const content = (
     <TaskModalProvider>
       <TaskProvider>
-        <HistoricalTaskModalProvider>
-          <HistoricalTaskProvider>
-            <CalendarProvider>
-              <CalendarPageContent />
-            </CalendarProvider>
-          </HistoricalTaskProvider>
-        </HistoricalTaskModalProvider>
+        <CalendarProvider>
+          <CalendarPageContent />
+        </CalendarProvider>
       </TaskProvider>
     </TaskModalProvider>
   );
@@ -757,7 +750,6 @@ function CalendarPageContent() {
   const {
     selectedDate,
     setSelectedDate,
-    isPastDay,
     isDayConcluded,
     timelineGridRef,
     dragOverTeamId,
@@ -810,19 +802,8 @@ function CalendarPageContent() {
   } = useTeam();
 
   const {
-    historicalTasks,
-    handleSaveHistoricalTask,
-    handleDeleteHistoricalTask,
-  } = useHistoricalTask();
-
-  const {
-    isHistoricalModalOpen,
-    closeHistoricalEditModal,
-    historicalEditTask,
-  } = useHistoricalTaskModal();
-
-  const {
     teamDayEmployeesHistory,
+    historicalTasks,
     addToast,
     employees,
   } = useApp();
@@ -937,8 +918,8 @@ function CalendarPageContent() {
 
 
   const canEdit = useCanEdit();
-  const isReadOnly = isPastDay || isDayConcluded || !canEdit;
-  const isRosterLocked = isPastDay || !canEdit;
+  const isReadOnly = isDayConcluded || !canEdit;
+  const isRosterLocked = isDayConcluded || !canEdit;
 
   // Store monitor and copy/download state
   const storeTasks = useTaskStore((state) => state.tasks);
@@ -946,6 +927,7 @@ function CalendarPageContent() {
 
   const storeClients = useClientStore((state) => state.clients);
   const storeEmployees = useEmployeeStore((state) => state.employees);
+  const storeClosedMonths = useClosedMonthStore((state) => state.closedMonths);
 
   const [copiedTasks, setCopiedTasks] = React.useState(false);
   const [copiedRecurrent, setCopiedRecurrent] = React.useState(false);
@@ -954,7 +936,8 @@ function CalendarPageContent() {
   const [copiedTeamDayEmployeesHistory, setCopiedTeamDayEmployeesHistory] = React.useState(false);
   const [copiedClients, setCopiedClients] = React.useState(false);
   const [copiedEmployees, setCopiedEmployees] = React.useState(false);
-  const [activeDevTab, setActiveDevTab] = React.useState<'tasks' | 'recurrent' | 'historical' | 'team_day_employees' | 'team_day_employees_history' | 'clients' | 'employees'>('tasks');
+  const [copiedClosedMonths, setCopiedClosedMonths] = React.useState(false);
+  const [activeDevTab, setActiveDevTab] = React.useState<'tasks' | 'recurrent' | 'historical' | 'team_day_employees' | 'team_day_employees_history' | 'closed_months' | 'clients' | 'employees'>('tasks');
 
   const devTabsRef = React.useRef<HTMLDivElement>(null);
   const [isDraggingDevTabs, setIsDraggingDevTabs] = React.useState(false);
@@ -1206,7 +1189,7 @@ function CalendarPageContent() {
             <div>
               <h3 className="font-bold text-slate-800 text-sm tracking-tight font-sans flex flex-wrap items-center gap-2">
                 <span>Agenda de Alocações</span>
-                {(isPastDay || isDayConcluded) && (
+                {isDayConcluded && (
                   <span className="inline-flex items-center gap-2 font-bold text-emerald-700">
                     <span className="text-slate-300 font-normal">|</span>
                     <span>Histórico Consolidado</span>
@@ -1364,7 +1347,7 @@ function CalendarPageContent() {
                             gridRow: '2',
                             gridColumn: `${idx + 2}`,
                           }}
-                          title={isPastDay ? "Escala concluída e bloqueada para edição" : canEdit ? "Clique para gerenciar integrantes" : undefined}
+                          title={isDayConcluded ? "Mês fechado: escala no histórico, bloqueada para edição" : canEdit ? "Clique para gerenciar integrantes" : undefined}
                         >
                           {assignedEmployees.length === 0 ? (
                             isRosterLocked ? (
@@ -1638,6 +1621,17 @@ function CalendarPageContent() {
             >
               Escala do Histórico ({teamDayEmployeesHistory.length})
             </button>
+            <button
+              id="dev-tab-closed-months"
+              onClick={() => setActiveDevTab('closed_months')}
+              className={`px-5 py-3 text-xs font-semibold border-b-2 transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                activeDevTab === 'closed_months'
+                  ? 'border-slate-700 text-slate-800 bg-slate-100/60 font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50/50'
+              }`}
+            >
+              Meses Fechados ({storeClosedMonths.length})
+            </button>
           </div>
 
           <div>
@@ -1791,11 +1785,43 @@ function CalendarPageContent() {
                 </div>
                 <div className="p-4">
                   {teamDayEmployeesHistory.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic">Nenhum histórico de escala congelada (dias passados).</p>
+                    <p className="text-xs text-slate-400 italic">Nenhum histórico de escala congelada (meses fechados).</p>
                   ) : (
                     <div className="relative">
                       <pre className="font-mono text-[11px] text-slate-700 bg-slate-950/5 p-3 rounded-lg overflow-auto max-h-96 leading-relaxed border border-slate-100">
                         {JSON.stringify(teamDayEmployeesHistory, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Closed Months State Tab */}
+            {activeDevTab === 'closed_months' && (
+              <div className="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden animate-in fade-in duration-150" id="dev-closed-months-panel">
+                <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 text-[10px] font-bold font-mono text-slate-700 bg-slate-100 rounded-md border border-slate-300">
+                      closedMonths ({storeClosedMonths.length})
+                    </span>
+                    <span className="text-xs font-medium text-slate-600">Meses Fechados (Dias no Histórico)</span>
+                  </div>
+                  <button
+                    onClick={() => handleCopyTasks(storeClosedMonths, setCopiedClosedMonths)}
+                    id="btn-copy-closed-months"
+                    className="text-xs text-slate-500 hover:text-slate-800 font-medium px-2 py-1 rounded hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    {copiedClosedMonths ? 'Copiado!' : 'Copiar JSON'}
+                  </button>
+                </div>
+                <div className="p-4">
+                  {storeClosedMonths.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">Nenhum mês fechado.</p>
+                  ) : (
+                    <div className="relative">
+                      <pre className="font-mono text-[11px] text-slate-700 bg-slate-950/5 p-3 rounded-lg overflow-auto max-h-96 leading-relaxed border border-slate-100">
+                        {JSON.stringify(storeClosedMonths, null, 2)}
                       </pre>
                     </div>
                   )}
@@ -1928,16 +1954,6 @@ function CalendarPageContent() {
         defaultTeamId={modalDefaultTeamId}
         defaultHour={modalDefaultHour}
         readOnly={isReadOnly}
-      />
-
-      <HistoricalTaskModal
-        isOpen={isHistoricalModalOpen}
-        onClose={closeHistoricalEditModal}
-        onSave={handleSaveHistoricalTask}
-        onDelete={handleDeleteHistoricalTask}
-        task={historicalEditTask}
-        teams={teams}
-        clients={clients}
       />
 
       <TeamMembersModal

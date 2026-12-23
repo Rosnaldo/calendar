@@ -20,7 +20,8 @@
     "belasis:tasks": "tsx scripts/webscrapping/scrapeTasks.ts",
     "belasis:seed": "tsx scripts/webscrapping/seed.ts",
     "belasis:calendar": "tsx scripts/webscrapping/scrapeCalendar.ts",
-    "belasis:map-calendar": "tsx scripts/webscrapping/mapCalendar.ts"
+    "belasis:map-calendar": "tsx scripts/webscrapping/mapCalendar.ts",
+    "belasis:map-closed-months": "tsx scripts/webscrapping/mapClosedMonths.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.31",

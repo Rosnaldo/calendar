@@ -7,6 +7,20 @@ import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { employeeOut, hasFields, uniqueIds, type DateRange, type EmployeeRow } from './shared';
 import { assertRecurrentExceptions } from '../recurrenceExceptions';
+import { assertMonthsOpen } from './closedMonths';
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** A recurrence starts, and has its exceptions, only in open months. Checked on the stored row. */
+async function assertRecurrenceInOpenMonths(tx: Tx, id: string) {
+  const [r] = await tx
+    .select({ date: recurrentTasks.date, exceptions: recurrentTasks.exceptions })
+    .from(recurrentTasks)
+    .where(eq(recurrentTasks.id, id));
+  if (!r) return;
+  const rules = [...(r.exceptions?.exclusions ?? []), ...(r.exceptions?.substitutions ?? [])];
+  await assertMonthsOpen(tx, [r.date, ...rules.map((x) => x.date)], 'Tarefa recorrente não pode ser alterada');
+}
 
 const recurrentWith = { recurrentTaskEmployees: { with: { employee: true } } } as const;
 
@@ -49,6 +63,7 @@ export const recurrentTaskRepo = {
           .values(ids.map((employeeId) => ({ recurrentTaskId: row.id, employeeId })));
       }
       await assertRecurrentExceptions(tx, row.id);
+      await assertRecurrenceInOpenMonths(tx, row.id);
       return row.id;
     });
     return recurrentTaskRepo.get(id);
@@ -71,6 +86,7 @@ export const recurrentTaskRepo = {
       }
       // Checked on the stored row, so a partial update (e.g. new weekdays) is covered too.
       await assertRecurrentExceptions(tx, id);
+      await assertRecurrenceInOpenMonths(tx, id);
     });
     return recurrentTaskRepo.get(id);
   },

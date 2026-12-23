@@ -211,3 +211,10 @@ const historyRosterList = rosterListOf(employeeSnapshot);
 export const teamDayEmployeesHistoryCreate = z.object({ date: isoDay, teams: historyRosterList });
 /** PUT replaces the whole day; PATCH replaces only the teams listed (matched by slug). */
 export const teamDayEmployeesHistoryUpdate = z.object({ teams: historyRosterList });
+
+// ---- Closed months -----------------------------------------------------------
+/** The month to close. */
+export const closedMonthCreate = z.object({
+  year: z.string().regex(/^\d{4}$/, 'Use o ano no formato YYYY'),
+  month: z.string().regex(/^(0[1-9]|1[0-2])$/, 'Use o mês no formato MM (01 a 12)'),
+});

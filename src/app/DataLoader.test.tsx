@@ -34,6 +34,7 @@ const api: Record<string, unknown> = {
   '/api/team-day-employees-history': [
     { date: '2026-06-30', teams: [{ slug: 'equipe-a', employees: [{ id: 'emp-2', name: 'Bia' }] }] },
   ],
+  '/api/closed-months': [{ id: 'closed-month-2026-06', year: '2026', month: '06' }],
 };
 
 let writes: string[] = [];
@@ -51,13 +52,13 @@ function mockFetch(failPath?: string, overrides: Record<string, unknown> = {}) {
 }
 
 function Probe() {
-  const { teamMembersByDate, teamDayEmployeesHistory, concludedDays, TODAY_DATE } = useApp();
+  const { teamMembersByDate, teamDayEmployeesHistory, closedMonthKeys, TODAY_DATE } = useApp();
   return (
     <pre data-testid="probe">
       {JSON.stringify({
         teamMembersByDate,
         historyDates: teamDayEmployeesHistory.map((h) => h.date),
-        concludedDays,
+        closedMonths: [...closedMonthKeys],
         today: TODAY_DATE,
       })}
     </pre>
@@ -100,9 +101,8 @@ describe('DataLoader', () => {
       expect(teamMembersByDate['2026-07-01']).toEqual({ 'team-a': ['emp-1'], 'team-b': [] });
       expect(historyDates).toEqual(['2026-06-30']);
     });
-    const { concludedDays, today } = JSON.parse(probe.textContent!);
-    // Days with history are concluded.
-    expect(concludedDays).toEqual(['2026-06-30']);
+    const { closedMonths, today } = JSON.parse(probe.textContent!);
+    expect(closedMonths).toEqual(['2026-06']);
     expect(today).toBe('2026-07-01');
 
     // Data that came from the server is not sent back.
@@ -110,16 +110,17 @@ describe('DataLoader', () => {
     expect(writes).toEqual([]);
   });
 
-  it('moves "today" past a day that is already concluded', async () => {
+  it('moves "today" past a closed month', async () => {
     mockFetch(undefined, {
-      '/api/task-history': [
-        { id: 'h2', teamId: 'team-a', clientId: 'client-1', date: '2026-07-01', startHour: 8, duration: 1, employees: [] },
+      '/api/closed-months': [
+        { id: 'closed-month-2026-06', year: '2026', month: '06' },
+        { id: 'closed-month-2026-07', year: '2026', month: '07' },
       ],
     });
     renderLoader();
-    const { concludedDays, today } = JSON.parse((await screen.findByTestId('probe')).textContent!);
-    expect(concludedDays).toEqual(['2026-06-30', '2026-07-01']);
-    expect(today).toBe('2026-07-02');
+    const { closedMonths, today } = JSON.parse((await screen.findByTestId('probe')).textContent!);
+    expect(closedMonths).toEqual(['2026-06', '2026-07']);
+    expect(today).toBe('2026-08-01');
   });
 
   it('sends nothing for visitors', async () => {

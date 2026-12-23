@@ -8,6 +8,8 @@ import { useAppDayStore } from '../store/useAppDayStore';
 import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
 import { useTeamDayEmployeesStore } from '../store/useTeamDayEmployeesStore';
 import { useTeamDayEmployeesHistoryStore } from '../store/useTeamDayEmployeesHistoryStore';
+import { useClosedMonthStore } from '../store/useClosedMonthStore';
+import { isDateClosed as isMonthClosed } from '../lib/closedMonths';
 import { INITIAL_TEAMS, isTaskOnDate } from '../utils';
 import { dateConfig } from '../config/dateConfig';
 import {
@@ -34,10 +36,11 @@ interface AppContextType {
   exceptRecurrentTasks: ExclusionRule[];
   setExceptRecurrentTasks: React.Dispatch<React.SetStateAction<ExclusionRule[]>>;
   historicalTasks: TaskHistory[];
-  setHistoricalTasks: React.Dispatch<React.SetStateAction<TaskHistory[]>>;
   teamDayEmployeesHistory: TeamDayEmployeesHistory[];
-  concludedDays: string[];
-  setConcludedDays: React.Dispatch<React.SetStateAction<string[]>>;
+  /** Closed months, as YYYY-MM keys. */
+  closedMonthKeys: ReadonlySet<string>;
+  /** Whether `date` is in a closed month: its tasks and roster are frozen in history. */
+  isDateClosed: (date: string) => boolean;
   selectedDate: string;
   setSelectedDate: React.Dispatch<React.SetStateAction<string>>;
   toasts: ToastMessage[];
@@ -68,8 +71,8 @@ interface AppContextType {
   // Computed & Dates
   TODAY_DATE: string;
   setTodayDate: React.Dispatch<React.SetStateAction<string>>;
+  /** The selected day is in a closed month. */
   isDayConcluded: boolean;
-  isPastDay: boolean;
   filteredTasksForDay: AnyTask[];
   mainHourLabels: number[];
   getDayTotalValue: () => number;
@@ -115,7 +118,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setTeamMembers = useTeamDayEmployeesStore((state) => state.setTeamMembers);
   const replaceAllTeamDayEmployees = useTeamDayEmployeesStore((state) => state.replaceAllTeamDayEmployees);
   const teamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.teamDayEmployeesHistory);
-  const replaceAllTeamDayEmployeesHistory = useTeamDayEmployeesHistoryStore((state) => state.replaceAllTeamDayEmployeesHistory);
 
   // Moved getTeamMembersForDate, handleSaveTeamMembersForDate, resetTeamMembersByDate downstream to avoid Temporal Dead Zone (TDZ)
 
@@ -172,12 +174,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const historicalTasks = useHistoricalTaskStore((state) => state.historicalTasks);
-  const setHistoricalTasks: React.Dispatch<React.SetStateAction<TaskHistory[]>> = (action) => {
-    useHistoricalTaskStore.getState().setHistoricalTasks(action);
-  };
 
-  // Filled by DataLoader from the server history (every concluded day has one).
-  const [concludedDays, setConcludedDays] = useState<string[]>([]);
+  // Filled by DataLoader from the server. A day is closed when its month is.
+  const closedMonthKeys = useClosedMonthStore((state) => state.closedKeys);
+  const isDateClosed = React.useCallback((date: string) => isMonthClosed(closedMonthKeys, date), [closedMonthKeys]);
 
   const selectedDate = useAppDayStore((state) => state.selectedDate);
   const setSelectedDate = useAppDayStore((state) => state.setSelectedDate);
@@ -201,26 +201,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [logFilterLevel, setLogFilterLevel] = useState<'all' | 'error' | 'info' | 'success'>('all');
 
   // Computed Values
-  const isDayConcluded = concludedDays.includes(selectedDate);
-  const isPastDay = selectedDate < TODAY_DATE;
+  const isDayConcluded = isDateClosed(selectedDate);
 
   const mainHourLabels = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
   // Filters tasks matching relevant date
   const filteredTasksForDay = React.useMemo(() => {
     let dayTasks: AnyTask[] = [];
-    if (isDayConcluded || isPastDay) {
+    if (isDayConcluded) {
       dayTasks = historicalTasks.filter((t) => t.date === selectedDate);
     } else {
       dayTasks = tasks.filter((t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks));
     }
 
     const getEmpIdsForTeamAndDate = (date: string, teamId: string): string[] =>
-      resolveTeamMembersForDate(date, teamId, { todayDate: TODAY_DATE, teams, teamDayEmployeesHistory, teamMembersByDate });
+      resolveTeamMembersForDate(date, teamId, { isDateClosed, teams, teamDayEmployeesHistory, teamMembersByDate });
 
     return dayTasks.map(t => {
       if (!t.teamId) return { ...t, employees: [] };
-      if ((isDayConcluded || isPastDay) && Array.isArray(t.employees)) {
+      if (isDayConcluded && Array.isArray(t.employees)) {
         return { ...t, employees: t.employees };
       }
       const empIds = getEmpIdsForTeamAndDate(selectedDate, t.teamId);
@@ -230,7 +229,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         employees: emps
       };
     });
-  }, [tasks, historicalTasks, selectedDate, isPastDay, isDayConcluded, exceptRecurrentTasks, employees, teamMembersByDate, teamDayEmployeesHistory, teams]);
+  }, [tasks, historicalTasks, selectedDate, isDayConcluded, isDateClosed, exceptRecurrentTasks, employees, teamMembersByDate, teamDayEmployeesHistory, teams]);
 
   // Helper Toast Notifications
   const addToast = (type: ToastMessage['type'], title: string, description: string) =>
@@ -268,11 +267,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const getTeamMembersForDate = (date: string, teamId: string): string[] =>
-    resolveTeamMembersForDate(date, teamId, { todayDate: TODAY_DATE, teams, teamDayEmployeesHistory, teamMembersByDate });
+    resolveTeamMembersForDate(date, teamId, { isDateClosed, teams, teamDayEmployeesHistory, teamMembersByDate });
 
   const handleSaveTeamMembersForDate = (date: string, teamId: string, employeeIds: string[]) => {
-    if (date < TODAY_DATE) {
-      addToast('error', 'Dia Bloqueado', 'Não é possível editar a escala de uma data passada.');
+    if (isDateClosed(date)) {
+      addToast('error', 'Mês Fechado', 'Não é possível editar a escala de um dia de um mês fechado.');
       return;
     }
     setTeamMembers(date, teamId, employeeIds);
@@ -280,7 +279,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const resetTeamMembersByDate = () => {
     replaceAllTeamDayEmployees(getInitialTeamMembersMapping());
-    replaceAllTeamDayEmployeesHistory([]);
   };
 
   return (
@@ -297,10 +295,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         exceptRecurrentTasks,
         setExceptRecurrentTasks,
         historicalTasks,
-        setHistoricalTasks,
         teamDayEmployeesHistory,
-        concludedDays,
-        setConcludedDays,
+        closedMonthKeys,
+        isDateClosed,
         selectedDate,
         setSelectedDate,
         toasts,
@@ -330,7 +327,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         TODAY_DATE,
         setTodayDate,
         isDayConcluded,
-        isPastDay,
         filteredTasksForDay,
         mainHourLabels,
         getDayTotalValue,

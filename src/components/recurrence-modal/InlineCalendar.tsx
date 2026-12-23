@@ -41,7 +41,7 @@ export default function InlineCalendar(props: InlineCalendarProps) {
     localExceptions = [],
     localSubstitutions = [],
   } = useRecurrence();
-  const { TODAY_DATE } = useApp();
+  const { TODAY_DATE, isDateClosed } = useApp();
 
   const mockTask = {
     id: task?.id || 'temp-id',
@@ -65,6 +65,7 @@ export default function InlineCalendar(props: InlineCalendarProps) {
       exclusions={localExceptions}
       substitutions={localSubstitutions.map((sub) => sub.date)}
       todayStr={TODAY_DATE}
+      isDateClosed={isDateClosed}
       readOnly={readOnly}
     />
   );
@@ -81,6 +82,8 @@ interface CalendarGridProps extends InlineCalendarProps {
    */
   substitutions?: string[];
   todayStr?: string;
+  /** Days of closed months: frozen in history, so the exceptions calendar can't change them. */
+  isDateClosed?: (date: string) => boolean;
   readOnly?: boolean;
   id?: string;
 }
@@ -96,6 +99,7 @@ export function CalendarGrid({
   exclusions = [],
   substitutions = [],
   todayStr: today,
+  isDateClosed = () => false,
   readOnly = false,
   id,
 }: CalendarGridProps) {
@@ -242,20 +246,22 @@ export function CalendarGrid({
           if (mode === 'exclusion') {
             const isBaseSelectable = isOccurrence;
             isSelectable = isBaseSelectable;
-            if (isAddition) {
+            if (isDateClosed(dateStr)) {
+              // A closed month is frozen in history
+              isSelectable = false;
+              dayStyle = item.isCurrentMonth ? "text-slate-400 border-transparent cursor-not-allowed opacity-40 font-normal" : "text-slate-300 border-transparent cursor-not-allowed opacity-40 font-normal";
+              titleText += " - Mês fechado (Não clicável)";
+            } else if (isAddition) {
               isSelectable = true;
               dayStyle = "bg-sky-500 text-white font-extrabold border-sky-500 cursor-pointer hover:bg-sky-600 hover:border-sky-600";
               titleText += " - Tarefa adicional (Clique para remover)";
-            } else if (!isBaseSelectable && dateStr >= todayStr) {
+            } else if (!isBaseSelectable) {
               // Out of the occurrences: a click adds an additional task on that day.
               isSelectable = true;
               dayStyle = item.isCurrentMonth
                 ? "text-slate-400 border-dashed border-slate-200 font-normal cursor-pointer hover:bg-sky-50 hover:border-sky-300 hover:text-sky-700"
                 : "text-slate-300 border-dashed border-slate-100 font-normal cursor-pointer hover:bg-sky-50 hover:border-sky-300 hover:text-sky-700";
               titleText += " - Fora da recorrência (Clique para adicionar uma tarefa)";
-            } else if (!isBaseSelectable) {
-              dayStyle = item.isCurrentMonth ? "text-slate-400 border-transparent cursor-not-allowed opacity-40 font-normal" : "text-slate-300 border-transparent cursor-not-allowed opacity-40 font-normal";
-              titleText += " - Fora da recorrência (Não clicável)";
             } else if (isExceptionCancelled) {
               dayStyle = "bg-rose-50 text-rose-600 line-through border-rose-300 font-extrabold cursor-pointer hover:bg-rose-100/50";
               titleText += " - Cancelado (Clique para reativar)";

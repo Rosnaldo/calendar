@@ -114,7 +114,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
 
   // Date substitutions states
   const [localSubstitutions, setLocalSubstitutions] = useState<SubstitutionRule[]>([]);
-  const { TODAY_DATE } = useApp();
+  const { isDateClosed = () => false } = useApp();
 
   /** The recurrence as set in the form, with the exceptions being edited. */
   const formSchedule = (): RecurrentTask => ({
@@ -235,8 +235,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       setErrorMsg(null);
       return;
     }
-    if (dateStr < TODAY_DATE) {
-      setErrorMsg(`Não é possível adicionar uma tarefa no dia ${formatFriendlyDate(dateStr)}, que já passou.`);
+    if (isDateClosed(dateStr)) {
+      setErrorMsg(`Não é possível adicionar uma tarefa no dia ${formatFriendlyDate(dateStr)}: o mês dele está fechado.`);
       return;
     }
     setLocalSubstitutions((prev) =>

@@ -38,7 +38,7 @@ export default function SingleTaskModal({
   defaultHour,
   readOnly = false,
 }: SingleTaskModalProps) {
-  const { TODAY_DATE, employees, getTeamMembersForDate, tasks, exceptRecurrentTasks } = useApp();
+  const { isDateClosed = () => false, employees, getTeamMembersForDate, tasks, exceptRecurrentTasks } = useApp();
   const [clientId, setClientId] = useState<string | 'none'>('none');
   const [teamId, setTeamId] = useState<string | 'unassigned'>('unassigned');
   const [date, setDate] = useState('');
@@ -375,7 +375,7 @@ export default function SingleTaskModal({
                 value={date}
                 // A substitution task stays on the date of its rule.
                 disabled={readOnly || !!task?.isSubstitutionTask}
-                isDateSelectable={(dateStr) => dateStr >= TODAY_DATE}
+                isDateSelectable={(dateStr) => !isDateClosed(dateStr)}
                 onChange={(val) => {
                   setDate(val);
                   setErrorMsg(null);

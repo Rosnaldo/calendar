@@ -3,6 +3,8 @@ import { AppProvider } from './AppContext';
 import { CalendarProvider, useCalendar } from './CalendarContext';
 import { useTaskStore } from '../store/useTaskStore';
 import { Task, RecurrentTask, Weekday } from '../types';
+import { useClosedMonthStore } from '../store/useClosedMonthStore';
+import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
 
 describe('CalendarContext - Teste de Drag/Drop e Resize para Tarefa Única e Recorrente', () => {
   const uniqueTaskId = 'task-unique-123';
@@ -162,5 +164,53 @@ describe('CalendarContext - Teste de Drag/Drop e Resize para Tarefa Única e Rec
     expect(ctx().isChoiceModalOpen).toBe(false);
     expect(substitutions()).toEqual([expect.objectContaining({ id: substitution.id, duration: 2.0 })]);
     expect(parent().duration).toBe(2.0);
+  });
+});
+
+describe('CalendarContext - dia de mês fechado', () => {
+  it('não edita nada: só mostra o histórico', () => {
+    act(() => {
+      useClosedMonthStore.getState().setClosedMonths([{ id: 'closed-month-2026-07', year: '2026', month: '07' }]);
+      useHistoricalTaskStore.getState().setHistoricalTasks([
+        { id: 'hist-1', teamId: 'team-1', date: '2026-07-01', startHour: 8, duration: 2, isRecurrent: false, employees: [] },
+      ]);
+      useTaskStore.setState({
+        tasks: [{ id: 'live-1', teamId: 'team-1', date: '2026-07-01', startHour: 10, duration: 1, clientId: 'client-1', employees: [] } as Task],
+        recurrentTasks: [],
+      });
+    });
+    let ctx: any;
+    function TestComponent() {
+      ctx = useCalendar();
+      return null;
+    }
+    render(
+      <AppProvider>
+        <CalendarProvider>
+          <TestComponent />
+        </CalendarProvider>
+      </AppProvider>
+    );
+
+    expect(ctx.selectedDate).toBe('2026-07-01');
+    expect(ctx.isDayConcluded).toBe(true);
+    expect(ctx.filteredTasksForDay.map((t: Task) => t.id)).toEqual(['hist-1']);
+
+    // Clicking a card, a row or dragging does nothing
+    act(() => ctx.triggerEditTask(ctx.filteredTasksForDay[0]));
+    act(() => ctx.triggerNewTaskOnRow('team-1', 9));
+    expect(ctx.isChoiceModalOpen || ctx.isSingleModalOpen || ctx.isModalOpen || ctx.isCreateChoiceModalOpen).toBe(false);
+    act(() => ctx.handleDragStart({ dataTransfer: null } as any, ctx.filteredTasksForDay[0]));
+    expect(ctx.draggingTask).toBeNull();
+
+    // Saving a task on that day is refused too
+    let saved = true;
+    act(() => {
+      saved = ctx.handleSaveTask({ teamId: 'team-1', date: '2026-07-02', startHour: 9, duration: 1, clientId: 'client-1' });
+    });
+    expect(saved).toBe(false);
+    expect(useTaskStore.getState().tasks.map((t) => t.id)).toEqual(['live-1']);
+
+    act(() => useClosedMonthStore.getState().setClosedMonths([]));
   });
 });

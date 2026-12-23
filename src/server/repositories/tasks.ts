@@ -7,6 +7,12 @@ import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { dateFilters, employeeOut, hasFields, uniqueIds, type DateRange, type EmployeeRow } from './shared';
 import { assertAttachedTask } from '../recurrenceExceptions';
+import { assertMonthsOpen } from './closedMonths';
+
+const WHAT = 'Tarefa não pode ser alterada';
+
+const storedDate = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0], id: string) =>
+  (await tx.select({ date: tasks.date }).from(tasks).where(eq(tasks.id, id)))[0]?.date;
 
 const taskWith = { taskEmployees: { with: { employee: true } } } as const;
 
@@ -43,6 +49,7 @@ export const taskRepo = {
         await tx.insert(taskEmployees).values(ids.map((employeeId) => ({ taskId: row.id, employeeId })));
       }
       await assertAttachedTask(tx, row.id);
+      await assertMonthsOpen(tx, [data.date], WHAT);
       return row.id;
     });
     return taskRepo.get(id);
@@ -50,6 +57,8 @@ export const taskRepo = {
 
   update: async (id: string, { employees: refs, ...data }: z.output<typeof v.taskUpdate>) => {
     await db.transaction(async (tx) => {
+      // Neither from nor into a closed month
+      await assertMonthsOpen(tx, [await storedDate(tx, id), data.date], WHAT);
       const [row] = hasFields(data)
         ? await tx.update(tasks).set(data).where(eq(tasks.id, id)).returning({ id: tasks.id })
         : await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id));
@@ -68,6 +77,7 @@ export const taskRepo = {
 
   remove: async (id: string) => {
     const [row] = await db.transaction(async (tx) => {
+      await assertMonthsOpen(tx, [await storedDate(tx, id)], WHAT);
       await tx.delete(taskEmployees).where(eq(taskEmployees.taskId, id));
       return tx.delete(tasks).where(eq(tasks.id, id)).returning({ id: tasks.id });
     });

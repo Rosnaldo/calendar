@@ -6,6 +6,9 @@ import { employees, teamDayEmployees, teams } from '../../db/schema';
 import type { TeamDayEmployees } from '../../types';
 import { HttpError, notFound } from '../http';
 import type * as v from '../validation';
+import { assertMonthsOpen } from './closedMonths';
+
+const WHAT = 'Escala não pode ser alterada';
 
 type Roster = z.output<typeof v.teamDayEmployeesUpdate>['teams'];
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -93,6 +96,7 @@ export const teamDayEmployeesRepo = {
 
   create: async ({ date, teams: roster }: z.output<typeof v.teamDayEmployeesCreate>) => {
     await db.transaction(async (tx) => {
+      await assertMonthsOpen(tx, [date], WHAT);
       if (await dayExists(tx, date)) {
         throw new HttpError(409, 'Já existe escala para essa data; use PUT ou PATCH');
       }
@@ -104,6 +108,7 @@ export const teamDayEmployeesRepo = {
   /** PUT: the day ends up with exactly the teams listed. */
   replace: async (date: string, roster: Roster) => {
     await db.transaction(async (tx) => {
+      await assertMonthsOpen(tx, [date], WHAT);
       await deleteDay(tx, date);
       await writeTeams(tx, date, roster);
     });
@@ -112,12 +117,18 @@ export const teamDayEmployeesRepo = {
 
   /** PATCH: only the teams listed change. */
   upsert: async (date: string, roster: Roster) => {
-    await db.transaction((tx) => writeTeams(tx, date, roster));
+    await db.transaction(async (tx) => {
+      await assertMonthsOpen(tx, [date], WHAT);
+      await writeTeams(tx, date, roster);
+    });
     return saved(date);
   },
 
   remove: async (date: string) => {
-    const deleted = await db.transaction((tx) => deleteDay(tx, date));
+    const deleted = await db.transaction(async (tx) => {
+      await assertMonthsOpen(tx, [date], WHAT);
+      return deleteDay(tx, date);
+    });
     if (!deleted.length) throw notFound('Escala não encontrada para essa data');
   },
 };

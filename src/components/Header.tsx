@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, Users, Briefcase } from 'lucide-react';
+import { CalendarDays, Users, Briefcase, Lock } from 'lucide-react';
 import AuthButton from './AuthButton';
 
 const NAV_ITEMS = [
   { href: '/', id: 'nav-link-calendar', label: 'Calendário', Icon: CalendarDays },
   { href: '/clients', id: 'nav-link-clients', label: 'Clientes', Icon: Users },
   { href: '/employees', id: 'nav-link-employees', label: 'Empregados', Icon: Briefcase },
+  { href: '/close-month', id: 'nav-link-close-month', label: 'Fechamento', Icon: Lock },
 ];
 
 export default function Header() {

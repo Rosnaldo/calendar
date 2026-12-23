@@ -112,3 +112,15 @@ export interface ToastLog {
   timestamp: string; // ISO 8601 string or formatted string
 }
 
+
+/**
+ * A closed month: its days are frozen in history (tasks and rosters). A month
+ * without one is open, and holds only live tasks, recurrences and rosters.
+ */
+export interface ClosedMonth {
+  id: string;
+  /** YYYY */
+  year: string;
+  /** MM, 01 to 12 */
+  month: string;
+}

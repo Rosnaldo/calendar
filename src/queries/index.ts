@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '../lib/api';
 import type {
   Client,
+  ClosedMonth,
   Employee,
   RecurrentTask,
   Task,
@@ -26,6 +27,7 @@ export const queryKeys = {
   taskHistory: (range: DateRange = {}) => ['task-history', range] as const,
   teamDayEmployees: (range: DateRange = {}) => ['team-day-employees', range] as const,
   teamDayEmployeesHistory: (range: DateRange = {}) => ['team-day-employees-history', range] as const,
+  closedMonths: ['closed-months'] as const,
 };
 
 export const useTeamsQuery = () =>
@@ -74,4 +76,10 @@ export const useTeamDayEmployeesHistoryQuery = (range: DateRange = {}) =>
   useQuery({
     queryKey: queryKeys.teamDayEmployeesHistory(range),
     queryFn: ({ signal }) => apiGet<TeamDayEmployeesHistory[]>('/api/team-day-employees-history', range, signal),
+  });
+
+export const useClosedMonthsQuery = () =>
+  useQuery({
+    queryKey: queryKeys.closedMonths,
+    queryFn: ({ signal }) => apiGet<ClosedMonth[]>('/api/closed-months', undefined, signal),
   });

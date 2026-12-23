@@ -4,6 +4,7 @@ import { useEmployeeStore } from './useEmployeeStore';
 import { useTaskStore } from './useTaskStore';
 import { useTeamDayEmployeesStore } from './useTeamDayEmployeesStore';
 import { useTeamDayEmployeesHistoryStore } from './useTeamDayEmployeesHistoryStore';
+import { useHistoricalTaskStore } from './useHistoricalTaskStore';
 import { useTeamStore } from './useTeamStore';
 import type { Task } from '../types';
 
@@ -69,21 +70,15 @@ it('sends only what changed: create, update and delete', async () => {
   expect(calls).toHaveLength(0); // nothing pending once saved
 });
 
-it('sends only the teams that had someone when a day is closed, and nothing when none had', async () => {
-  const { updateTeamDayEmployeesHistory } = useTeamDayEmployeesHistoryStore.getState();
-  updateTeamDayEmployeesHistory('2026-12-08', [{ slug: 'equipe-1', employees: [] }]);
-  updateTeamDayEmployeesHistory('2026-12-09', [
-    { slug: 'equipe-1', employees: [{ id: 'e1', name: 'João' }] },
-    { slug: 'equipe-2', employees: [] },
+it('never sends history: it is only loaded, and written by the server when a month is closed', async () => {
+  useTeamDayEmployeesHistoryStore.getState().replaceAllTeamDayEmployeesHistory([
+    { date: '2026-12-09', teams: [{ slug: 'equipe-1', employees: [{ id: 'e1', name: 'João' }] }] },
+  ]);
+  useHistoricalTaskStore.getState().setHistoricalTasks([
+    { id: 'h1', teamId: 'team-1', date: '2026-12-09', startHour: 8, duration: 1, employees: [] },
   ]);
   await flushNow();
-  expect(calls).toEqual([
-    {
-      method: 'PUT',
-      path: '/api/team-day-employees-history/2026-12-09',
-      body: { teams: [{ slug: 'equipe-1', employees: [{ id: 'e1', name: 'João' }] }] },
-    },
-  ]);
+  expect(calls).toEqual([]);
 });
 
 it('creates a client before the task that references it, and deletes the task first', async () => {

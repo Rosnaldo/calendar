@@ -1,11 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useApp } from './AppContext';
-import { HistoricalTaskProvider, useOptionalHistoricalTask } from './HistoricalTaskContext';
 import { TeamProvider, useOptionalTeam, useTeam } from './TeamContext';
 import { TaskProvider, useOptionalTask, useTask } from './TaskContext';
 import { TaskModalProvider, useOptionalTaskModal, useTaskModal } from './TaskModalContext';
-import { HistoricalTaskModalProvider, useOptionalHistoricalTaskModal } from './HistoricalTaskModalContext';
-import { Task, TaskHistory, Team, Client, Employee, RecurrentTask, ExclusionRule, AnyTask } from '../types';
+import { Task, Team, Client, Employee, RecurrentTask, ExclusionRule, AnyTask } from '../types';
 import { isTaskOnDate, checkOverlaps, getTaskEmployees, formatHour, INITIAL_TEAMS } from '../utils';
 
 interface CalendarContextType {
@@ -72,9 +70,10 @@ interface CalendarContextType {
   teams: Team[];
   clients: Client[];
   exceptRecurrentTasks: ExclusionRule[];
-  concludedDays: string[];
+  /** Whether a date is in a closed month (shown from history, read-only). */
+  isDateClosed: (date: string) => boolean;
+  /** The selected day is in a closed month. */
   isDayConcluded: boolean;
-  isPastDay: boolean;
   filteredTasksForDay: AnyTask[];
   TODAY_DATE: string;
   getTaskName: (t: Partial<Task> | null) => string;
@@ -90,17 +89,9 @@ const CalendarContext = createContext<CalendarContextType | undefined>(undefined
 export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const existingTaskContext = useOptionalTask();
   const existingTeamContext = useOptionalTeam();
-  const existingHistoricalContext = useOptionalHistoricalTask();
   const existingTaskModalContext = useOptionalTaskModal();
-  const existingHistoricalModalContext = useOptionalHistoricalTaskModal();
 
   let content = <CalendarProviderInner>{children}</CalendarProviderInner>;
-  if (!existingHistoricalModalContext) {
-    content = <HistoricalTaskModalProvider>{content}</HistoricalTaskModalProvider>;
-  }
-  if (!existingHistoricalContext) {
-    content = <HistoricalTaskProvider>{content}</HistoricalTaskProvider>;
-  }
   if (!existingTeamContext) {
     content = <TeamProvider>{content}</TeamProvider>;
   }
@@ -123,7 +114,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     getTeamMembersForDate,
     exceptRecurrentTasks,
     historicalTasks = [],
-    concludedDays = [],
+    isDateClosed = () => false,
     addToast,
     getTaskName,
     TODAY_DATE,
@@ -133,9 +124,8 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
   const { handleSaveTask, handleDeleteTask, handleChoiceSelect, rescheduleOccurrence, resizeOccurrence } = useTask();
 
   const { teams } = useTeam();
-  const historicalContext = useOptionalHistoricalTask();
-  const historicalModalContext = useOptionalHistoricalTaskModal();
-  const effectiveHistoricalTasks = historicalContext?.historicalTasks ?? historicalTasks;
+  // History is only shown (on days of closed months), never edited here.
+  const effectiveHistoricalTasks = historicalTasks;
 
   const {
     isModalOpen,
@@ -184,8 +174,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
   });
 
   // Computed Values
-  const isDayConcluded = concludedDays.includes(selectedDate);
-  const isPastDay = selectedDate < TODAY_DATE;
+  const isDayConcluded = isDateClosed(selectedDate);
 
   // Keep references updated for pointermove/up listeners
   const tasksRef = useRef<AnyTask[]>(tasks);
@@ -200,14 +189,14 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
 
   const filteredTasksForDay = React.useMemo(() => {
     let dayTasks: AnyTask[] = [];
-    if (isDayConcluded || isPastDay) {
+    if (isDayConcluded) {
       dayTasks = effectiveHistoricalTasks.filter((t) => t.date === selectedDate);
     } else {
       dayTasks = tasks.filter((t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks));
     }
     return dayTasks.map(t => {
       if (!t.teamId) return { ...t, employees: [] };
-      if (isDayConcluded || isPastDay) {
+      if (isDayConcluded) {
         if (Array.isArray(getTaskEmployees(t))) {
           return t as Task;
         }
@@ -225,7 +214,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
         employees: emps
       };
     });
-  }, [tasks, effectiveHistoricalTasks, selectedDate, isPastDay, isDayConcluded, exceptRecurrentTasks, employees, getTeamMembersForDate]);
+  }, [tasks, effectiveHistoricalTasks, selectedDate, isDayConcluded, exceptRecurrentTasks, employees, getTeamMembersForDate]);
 
   const setToday = () => {
     setSelectedDate(TODAY_DATE);
@@ -399,17 +388,9 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     handleDragEnd();
   };
 
+  // A closed day shows its history, which is not editable.
   const triggerEditTask = (task: Task) => {
-    const isHistorical =
-      isDayConcluded ||
-      isPastDay ||
-      effectiveHistoricalTasks.some((ht) => ht.id === task.id);
-
-    if (isHistorical) {
-      historicalModalContext?.openHistoricalEditModal(task as TaskHistory);
-      return;
-    }
-
+    if (isDayConcluded || effectiveHistoricalTasks.some((ht) => ht.id === task.id)) return;
     triggerNonHistoricalEditTask(task);
   };
 
@@ -659,6 +640,13 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     };
   }, [teams, setTasks, exceptRecurrentTasksRef, addToast, getTaskName]);
 
+  // Days of closed months are read-only: their history is only shown.
+  const whenOpen =
+    <A extends unknown[]>(fn: (...args: A) => void) =>
+    (...args: A) => {
+      if (!isDayConcluded) fn(...args);
+    };
+
   return (
     <CalendarContext.Provider
       value={{
@@ -697,26 +685,25 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
 
         navigateDay,
         setToday,
-        handleDragStart,
+        handleDragStart: whenOpen(handleDragStart),
         handleDragEnd,
         handleDragOverRow,
-        handleDropRow,
-        handleDropUnassign,
-        triggerNewTaskOnRow,
+        handleDropRow: whenOpen(handleDropRow),
+        handleDropUnassign: whenOpen(handleDropUnassign),
+        triggerNewTaskOnRow: whenOpen(triggerNewTaskOnRow),
         triggerEditTask,
-        handleResizeStart,
+        handleResizeStart: whenOpen(handleResizeStart),
         handleCreateChoiceSelect,
         handleChoiceSelect,
         handleChoiceCancel,
-        handleClearDay,
+        handleClearDay: whenOpen(handleClearDay),
 
         tasks,
         teams: (!teams || teams.length === 0) ? INITIAL_TEAMS : teams,
         clients,
         exceptRecurrentTasks,
-        concludedDays,
+        isDateClosed,
         isDayConcluded,
-        isPastDay,
         filteredTasksForDay,
         TODAY_DATE,
         getTaskName,

@@ -13,6 +13,7 @@ export * from './taskHistory';
 export * from './relations';
 export * from './teamDayEmployees';
 export * from './teamDayEmployeesHistory';
+export * from './closedMonths';
 export { neonAuth } from './neonAuth';
 export * from './user';
 export * from './session';

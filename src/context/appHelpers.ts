@@ -60,23 +60,24 @@ export function getInitialTeamMembersMapping(): TeamMembersByDate {
 }
 
 export interface TeamMembersSource {
-  todayDate: string;
+  /** Whether a date is in a closed month (its roster is in history). */
+  isDateClosed: (date: string) => boolean;
   teams: Team[];
   teamDayEmployeesHistory: TeamDayEmployeesHistory[];
   teamMembersByDate: TeamMembersByDate;
 }
 
 /**
- * Who is in a team on a date. A past day shows only its frozen roster
- * (team_day_employees_history): a live roster left behind does not count, and a
- * past day without history has empty teams.
+ * Who is in a team on a date. A day of a closed month shows only its frozen roster
+ * (team_day_employees_history): a live roster left behind does not count, and such
+ * a day without history has empty teams.
  */
 export function resolveTeamMembersForDate(
   date: string,
   teamId: string,
-  { todayDate, teams, teamDayEmployeesHistory, teamMembersByDate }: TeamMembersSource
+  { isDateClosed, teams, teamDayEmployeesHistory, teamMembersByDate }: TeamMembersSource
 ): string[] {
-  if (date < todayDate) {
+  if (isDateClosed(date)) {
     const slug = teams.find((t) => t.id === teamId)?.slug;
     const historyRecord = teamDayEmployeesHistory.find((h) => h.date === date);
     const teamInHistory = historyRecord?.teams.find((t) => t.slug === slug);

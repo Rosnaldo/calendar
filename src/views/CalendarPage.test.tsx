@@ -200,4 +200,19 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
     expect(triggerEditTask).not.toHaveBeenCalled();
     expect(document.querySelector('#tooltip-calendar-test-task-weekly-recurrent')).not.toBeInTheDocument();
   });
+
+  it('num dia de mês fechado, a tooltip não mostra o calendário', () => {
+    (useApp as jest.Mock).mockReturnValue({
+      ...(useApp as jest.Mock)(),
+      isDateClosed: (date: string) => date.startsWith('2026-07'),
+      historicalTasks: [{ id: 'hist-1', teamId: 'team-1', date: '2026-07-17', startHour: 9, duration: 2, isRecurrent: true, employees: [] }],
+    });
+    const { container } = render(<CalendarPage />);
+    const card = container.querySelector('#task-card-hist-1')!;
+    act(() => {
+      fireEvent.mouseEnter(card);
+    });
+    expect(document.querySelector('.tooltip-scroll-container')).toBeInTheDocument();
+    expect(document.querySelector('[id^="tooltip-calendar-"]')).not.toBeInTheDocument();
+  });
 });

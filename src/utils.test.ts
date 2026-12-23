@@ -1,4 +1,4 @@
-import { exclusionsOffSchedule, isRecurrenceOccurrence, isTaskOnDate } from './utils';
+import { describeRecurrence, exclusionsOffSchedule, isRecurrenceOccurrence, isTaskOnDate } from './utils';
 import { Weekday, type RecurrentTask, type Task } from './types';
 
 const date = '2026-12-07'; // a Monday
@@ -56,5 +56,74 @@ describe('substitutions are free of the schedule', () => {
     // The recurrence keeps its own occurrences
     expect(isTaskOnDate(withAdditional, date)).toBe(true);
     expect(isTaskOnDate(withAdditional, tuesday)).toBe(false);
+  });
+});
+
+describe('isRecurrenceOccurrence with a fortnightly recurrence', () => {
+  // Starts on Wednesday 2026-12-02; its week runs from Sunday 29/11 to Saturday 05/12
+  const fortnightly = (recurrenceWeekdays?: Weekday[]): RecurrentTask => ({
+    id: 'q1', teamId: 'team-1', clientId: 'c1', date: '2026-12-02', startHour: 10, duration: 1,
+    isRecurrent: true, recurrenceType: 'quinzenal', recurrenceWeekdays,
+  });
+  const on = (r: RecurrentTask, dates: string[]) => dates.filter((d) => isRecurrenceOccurrence(r, d));
+
+  it('repeats on the chosen weekdays every other week, from the service date on', () => {
+    const r = fortnightly([Weekday.Monday, Weekday.Wednesday, Weekday.Friday]);
+    expect(
+      on(r, [
+        '2026-11-30', // Mon of the first week, before the service date
+        '2026-12-02', '2026-12-04', // first week
+        '2026-12-07', '2026-12-09', '2026-12-11', // off week
+        '2026-12-14', '2026-12-16', '2026-12-18', // third week
+        '2026-12-15', // a Tuesday: not chosen
+      ])
+    ).toEqual(['2026-12-02', '2026-12-04', '2026-12-14', '2026-12-16', '2026-12-18']);
+  });
+
+  it('a Sunday belongs to the week it starts', () => {
+    const r = fortnightly([Weekday.Sunday, Weekday.Wednesday]);
+    expect(on(r, ['2026-12-06', '2026-12-13', '2026-12-20'])).toEqual(['2026-12-13']);
+  });
+
+  it('saved without weekdays, repeats every 14 days on the service date weekday', () => {
+    expect(on(fortnightly(undefined), ['2026-12-02', '2026-12-09', '2026-12-16', '2026-12-18'])).toEqual([
+      '2026-12-02',
+      '2026-12-16',
+    ]);
+  });
+});
+
+describe('isRecurrenceOccurrence with a monthly recurrence', () => {
+  // Starts on Friday 2026-07-17: the 3rd week of the month (days 15 to 21)
+  const monthly = (recurrenceWeekdays?: Weekday[]): RecurrentTask => ({
+    id: 'm1', teamId: 'team-1', clientId: 'c1', date: '2026-07-17', startHour: 10, duration: 1,
+    isRecurrent: true, recurrenceType: 'mensal', recurrenceWeekdays,
+  });
+  const on = (r: RecurrentTask, dates: string[]) => dates.filter((d) => isRecurrenceOccurrence(r, d));
+
+  it("repeats on the chosen weekdays of the service date's week of the month", () => {
+    const r = monthly([Weekday.Monday, Weekday.Friday]);
+    expect(
+      on(r, [
+        '2026-07-17', '2026-07-20', // July: the 3rd Friday; the 3rd Monday is the 20th
+        '2026-07-24', '2026-08-14', // 4th and 2nd Fridays
+        '2026-08-17', '2026-08-21', // August: 3rd Monday and 3rd Friday
+        '2026-08-18', // a Tuesday: not chosen
+        '2026-06-19', // before the service date
+      ])
+    ).toEqual(['2026-07-17', '2026-07-20', '2026-08-17', '2026-08-21']);
+  });
+
+  it('saved without weekdays, repeats on the same day of the month', () => {
+    expect(on(monthly(undefined), ['2026-08-17', '2026-08-21', '2026-09-17'])).toEqual(['2026-08-17', '2026-09-17']);
+  });
+});
+
+describe('describeRecurrence', () => {
+  it('names the frequency and its weekdays, in order', () => {
+    expect(describeRecurrence('semanal', [Weekday.Friday, Weekday.Monday])).toBe('Semanal aos Segundas, Sextas');
+    expect(describeRecurrence('quinzenal', [Weekday.Friday])).toBe('Quinzenal aos Sextas');
+    expect(describeRecurrence('mensal', [Weekday.Friday], '2026-07-17')).toBe('Mensal na 3ª semana aos Sextas');
+    expect(describeRecurrence('mensal', [])).toBe('Mensal');
   });
 });

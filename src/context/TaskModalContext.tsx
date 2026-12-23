@@ -28,10 +28,6 @@ export interface TaskModalContextType {
   setChoiceModalTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
   choiceModalAction: ChoiceModalAction;
   setChoiceModalAction: React.Dispatch<React.SetStateAction<ChoiceModalAction>>;
-  pendingDragDetails: PendingDragDetails | null;
-  setPendingDragDetails: React.Dispatch<React.SetStateAction<PendingDragDetails | null>>;
-  pendingResizeDetails: PendingResizeDetails | null;
-  setPendingResizeDetails: React.Dispatch<React.SetStateAction<PendingResizeDetails | null>>;
   modalEditTask: AnyTask | null;
   setModalEditTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
   modalDefaultTeamId: string | null;
@@ -55,8 +51,6 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
   const [isChoiceModalOpen, setIsChoiceModalOpen] = useState(false);
   const [choiceModalTask, setChoiceModalTask] = useState<AnyTask | null>(null);
   const [choiceModalAction, setChoiceModalAction] = useState<ChoiceModalAction>('click');
-  const [pendingDragDetails, setPendingDragDetails] = useState<PendingDragDetails | null>(null);
-  const [pendingResizeDetails, setPendingResizeDetails] = useState<PendingResizeDetails | null>(null);
   const [modalEditTask, setModalEditTask] = useState<AnyTask | null>(null);
   const [modalDefaultTeamId, setModalDefaultTeamId] = useState<string | null>(null);
   const [modalDefaultHour, setModalDefaultHour] = useState<number>(8.0);
@@ -92,8 +86,6 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
   const handleChoiceCancel = () => {
     setIsChoiceModalOpen(false);
     setChoiceModalTask(null);
-    setPendingDragDetails(null);
-    setPendingResizeDetails(null);
   };
 
   return (
@@ -111,10 +103,6 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
         setChoiceModalTask,
         choiceModalAction,
         setChoiceModalAction,
-        pendingDragDetails,
-        setPendingDragDetails,
-        pendingResizeDetails,
-        setPendingResizeDetails,
         modalEditTask,
         setModalEditTask,
         modalDefaultTeamId,

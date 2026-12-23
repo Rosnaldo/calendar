@@ -5,7 +5,7 @@ import DatePicker from '../DatePicker';
 import { useApp } from '../../context/AppContext';
 import { useRecurrenceModal } from '../../context/RecurrenceModalContext';
 import { useRecurrence } from '../../context/RecurrenceContext';
-import { formatFriendlyDate } from '../../utils';
+import { formatFriendlyDate, weekdayOccurrenceInMonth } from '../../utils';
 
 const StepDataRecorrencia: React.FC = () => {
   const { TODAY_DATE } = useApp();
@@ -27,6 +27,8 @@ const StepDataRecorrencia: React.FC = () => {
     serviceDateWeekday,
     WEEKDAY_ORDER,
   } = useRecurrence();
+  // A monthly recurrence repeats in the service date's week of the month (days 1-7, 8-14...)
+  const monthWeek = date ? weekdayOccurrenceInMonth(date) : null;
 
   // The recurrence can change freely, whatever exceptions it has: they are kept on save.
 
@@ -81,65 +83,66 @@ const StepDataRecorrencia: React.FC = () => {
             </div>
           </div>
 
-          {/* Weekday selector for weekly recurrence */}
-          {recurrenceType === 'semanal' && (
-            <div id="recurrence-weekdays-selector" className="animate-in fade-in zoom-in-95 duration-150">
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
-                <Calendar size={12} /> Dias da semana *
-              </label>
-              <div className="flex justify-between gap-1">
-                {[
-                  { label: 'Dom', value: Weekday.Sunday, title: 'Domingo' },
-                  { label: 'Seg', value: Weekday.Monday, title: 'Segunda-feira' },
-                  { label: 'Ter', value: Weekday.Tuesday, title: 'Terça-feira' },
-                  { label: 'Qua', value: Weekday.Wednesday, title: 'Quarta-feira' },
-                  { label: 'Qui', value: Weekday.Thursday, title: 'Quinta-feira' },
-                  { label: 'Sex', value: Weekday.Friday, title: 'Sexta-feira' },
-                  { label: 'Sáb', value: Weekday.Saturday, title: 'Sábado' },
-                ].map((day) => {
-                  const isSelected = recurrenceWeekdays.includes(day.value);
-                  const isServiceWeekday = recurrenceType === 'semanal' && day.value === serviceDateWeekday;
-                  return (
-                    <button
-                      id={`weekday-btn-${day.value}`}
-                      key={day.value}
-                      type="button"
-                      title={isServiceWeekday ? `${day.title} (Dia do serviço principal - Obrigatório)` : day.title}
-                      onClick={readOnly ? undefined : () => {
-                        if (isServiceWeekday) {
-                          setErrorMsg('O dia de semana correspondente à data de serviço principal é obrigatório e não pode ser desmarcado.');
-                          return;
-                        }
-                        setRecurrenceWeekdays((prev) => {
-                          const next = prev.includes(day.value)
-                            ? prev.filter((d) => d !== day.value)
-                            : [...prev, day.value];
-                          return next.sort((a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b));
-                        });
-                        setErrorMsg(null);
-                      }}
-                      disabled={readOnly}
-                      className={`flex-1 py-1 rounded text-[10px] font-bold border transition flex items-center justify-center cursor-pointer ${
-                        isSelected
-                          ? 'bg-slate-800 border-slate-800 text-white shadow-xs'
-                          : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100 font-medium disabled:bg-slate-100 disabled:text-slate-450'
-                      }`}
-                    >
-                      {day.label}
-                    </button>
-                  );
-                })}
-              </div>
+          {/* Weekday selector */}
+          <div id="recurrence-weekdays-selector" className="animate-in fade-in zoom-in-95 duration-150">
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+              <Calendar size={12} /> Dias da semana *
+            </label>
+            <div className="flex justify-between gap-1">
+              {[
+                { label: 'Dom', value: Weekday.Sunday, title: 'Domingo' },
+                { label: 'Seg', value: Weekday.Monday, title: 'Segunda-feira' },
+                { label: 'Ter', value: Weekday.Tuesday, title: 'Terça-feira' },
+                { label: 'Qua', value: Weekday.Wednesday, title: 'Quarta-feira' },
+                { label: 'Qui', value: Weekday.Thursday, title: 'Quinta-feira' },
+                { label: 'Sex', value: Weekday.Friday, title: 'Sexta-feira' },
+                { label: 'Sáb', value: Weekday.Saturday, title: 'Sábado' },
+              ].map((day) => {
+                const isSelected = recurrenceWeekdays.includes(day.value);
+                const isServiceWeekday = day.value === serviceDateWeekday;
+                return (
+                  <button
+                    id={`weekday-btn-${day.value}`}
+                    key={day.value}
+                    type="button"
+                    title={isServiceWeekday ? `${day.title} (Dia do serviço principal - Obrigatório)` : day.title}
+                    onClick={readOnly ? undefined : () => {
+                      if (isServiceWeekday) {
+                        setErrorMsg('O dia de semana correspondente à data de serviço principal é obrigatório e não pode ser desmarcado.');
+                        return;
+                      }
+                      setRecurrenceWeekdays((prev) => {
+                        const next = prev.includes(day.value)
+                          ? prev.filter((d) => d !== day.value)
+                          : [...prev, day.value];
+                        return next.sort((a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b));
+                      });
+                      setErrorMsg(null);
+                    }}
+                    disabled={readOnly}
+                    className={`flex-1 py-1 rounded text-[10px] font-bold border transition flex items-center justify-center cursor-pointer ${
+                      isSelected
+                        ? 'bg-slate-800 border-slate-800 text-white shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100 font-medium disabled:bg-slate-100 disabled:text-slate-450'
+                    }`}
+                  >
+                    {day.label}
+                  </button>
+                );
+              })}
             </div>
-          )}
+          </div>
           
           {/* Info Text feedback */}
           <div id="recurrence-info-box" className="text-[10px] text-slate-500 leading-relaxed flex items-start gap-1 p-2 bg-slate-50 rounded-lg border border-slate-200/60">
             <AlertCircle size={12} className="shrink-0 text-slate-500 mt-0.5" />
             <span>
               {recurrenceType === 'semanal' && `Repete semanalmente nos dias marcados, iniciando a partir de ${date || 'data selecionada'}.`}
-              {recurrenceType === 'quinzenal' && `Repete a cada 14 dias (duas semanas) do dia original (${date || 'data selecionada'}).`}
-              {recurrenceType === 'mensal' && `Repete mensalmente no mesmo dia do mês (${date ? date.split('-')[2] : 'selecionado'}).`}
+              {recurrenceType === 'quinzenal' && `Repete a cada duas semanas nos dias marcados, iniciando a partir de ${date || 'data selecionada'}.`}
+              {recurrenceType === 'mensal' &&
+                (monthWeek
+                  ? `Repete todo mês nos dias marcados da ${monthWeek}ª semana do mês (dias ${monthWeek * 7 - 6} a ${Math.min(monthWeek * 7, 31)}), iniciando a partir de ${date}.`
+                  : 'Repete todo mês nos dias marcados, na mesma semana do mês da data selecionada.')}
             </span>
           </div>
 

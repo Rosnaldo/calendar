@@ -1,6 +1,6 @@
 import { X, Calendar, RefreshCw, User, Layers, Clock } from 'lucide-react';
 import { Weekday } from '../types';
-import { formatHour } from '../utils';
+import { describeRecurrence, formatHour } from '../utils';
 
 interface TaskEditChoiceModalProps {
   isOpen: boolean;
@@ -14,6 +14,8 @@ interface TaskEditChoiceModalProps {
   isRecurrent?: boolean;
   recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
   recurrenceWeekdays?: Weekday[];
+  /** The recurrence's service date (a monthly recurrence repeats on its weekdays' Nth occurrence). */
+  recurrenceDate?: string;
 }
 
 export default function TaskEditChoiceModal({
@@ -28,6 +30,7 @@ export default function TaskEditChoiceModal({
   isRecurrent,
   recurrenceType,
   recurrenceWeekdays,
+  recurrenceDate,
 }: TaskEditChoiceModalProps) {
   if (!isOpen) return null;
 
@@ -109,16 +112,7 @@ export default function TaskEditChoiceModal({
               </label>
               <div className="text-xs font-bold text-slate-800 font-sans">
                 {isRecurrent 
-                  ? `Recorrente (${recurrenceType === 'semanal' ? `Semanal aos ${recurrenceWeekdays?.map(d => {
-                      if (d === Weekday.Sunday) return 'Domingos';
-                      if (d === Weekday.Monday) return 'Segundas';
-                      if (d === Weekday.Tuesday) return 'Terças';
-                      if (d === Weekday.Wednesday) return 'Quartas';
-                      if (d === Weekday.Thursday) return 'Quintas';
-                      if (d === Weekday.Friday) return 'Sextas';
-                      if (d === Weekday.Saturday) return 'Sábados';
-                      return d;
-                    }).join(', ')}` : recurrenceType === 'quinzenal' ? 'Quinzenal' : 'Mensal'})` 
+                  ? `Recorrente (${describeRecurrence(recurrenceType, recurrenceWeekdays, recurrenceDate)})` 
                   : 'Atendimento Único'}
               </div>
             </div>

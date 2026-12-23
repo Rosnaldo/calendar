@@ -6,6 +6,51 @@ export function getTaskEmployees(t: AnyTask): Employee[] | undefined {
   return 'employees' in t ? t.employees : undefined;
 }
 
+const WEEKDAY_ORDER_SUN = [
+  Weekday.Sunday,
+  Weekday.Monday,
+  Weekday.Tuesday,
+  Weekday.Wednesday,
+  Weekday.Thursday,
+  Weekday.Friday,
+  Weekday.Saturday,
+];
+
+/** Which occurrence of its weekday in the month a date is: 1 for the 1st to the 7th, 2 for the 8th to the 14th... */
+export function weekdayOccurrenceInMonth(dateStr: string): number {
+  return Math.ceil(Number(dateStr.split('-')[2]) / 7);
+}
+
+const WEEKDAY_PLURAL: Record<Weekday, string> = {
+  [Weekday.Sunday]: 'Domingos',
+  [Weekday.Monday]: 'Segundas',
+  [Weekday.Tuesday]: 'Terças',
+  [Weekday.Wednesday]: 'Quartas',
+  [Weekday.Thursday]: 'Quintas',
+  [Weekday.Friday]: 'Sextas',
+  [Weekday.Saturday]: 'Sábados',
+};
+
+/**
+ * The frequency of a recurrence, as shown in summaries: "Semanal aos Segundas, Sextas",
+ * "Quinzenal aos Sextas", "Mensal na 3ª semana aos Sextas" (or "Mensal" without weekdays).
+ */
+export function describeRecurrence(
+  recurrenceType: RecurrentTask['recurrenceType'],
+  weekdays: Weekday[] | undefined,
+  serviceDate?: string
+): string {
+  const sorted = [...(weekdays ?? [])].sort((a, b) => WEEKDAY_ORDER_SUN.indexOf(a) - WEEKDAY_ORDER_SUN.indexOf(b));
+  const days = sorted.map((d) => WEEKDAY_PLURAL[d] ?? d).join(', ');
+  if (recurrenceType === 'mensal') {
+    if (!sorted.length) return 'Mensal';
+    const nth = serviceDate ? ` na ${weekdayOccurrenceInMonth(serviceDate)}ª semana` : '';
+    return `Mensal${nth} aos ${days}`;
+  }
+  const label = recurrenceType === 'quinzenal' ? 'Quinzenal' : 'Semanal';
+  return sorted.length ? `${label} aos ${days}` : label;
+}
+
 // Check if a task is scheduled on a specific date, supporting recurrence.
 // `exceptions` are exclusions tagged with their recurrentTaskId. An exclusion of a recurrent
 // task also hides that day's substitution task: exclusion overrides substitution.
@@ -34,10 +79,7 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
   const limitDate = rTask.limiteDate || rTask.validUntil;
   if (limitDate && dateStr > limitDate) return false;
   
-  if (rTask.recurrenceType === 'semanal') {
-    if (!rTask.recurrenceWeekdays || rTask.recurrenceWeekdays.length === 0) return false;
-    const dateParts = dateStr.split('-').map(Number);
-    const dayOfWeekIdx = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2])).getUTCDay();
+  if (rTask.recurrenceType === 'semanal' || rTask.recurrenceType === 'quinzenal') {
     const WEEKDAYS_MAP = [
       Weekday.Sunday,
       Weekday.Monday,
@@ -47,27 +89,45 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
       Weekday.Friday,
       Weekday.Saturday
     ];
-    const dayOfWeek = WEEKDAYS_MAP[dayOfWeekIdx];
-    return rTask.recurrenceWeekdays.includes(dayOfWeek);
+    const toUtc = (s: string) => {
+      const [y, m, d] = s.split('-').map(Number);
+      return Date.UTC(y, m - 1, d);
+    };
+    const DAY_MS = 1000 * 60 * 60 * 24;
+    const current = toUtc(dateStr);
+    const dayOfWeekIdx = new Date(current).getUTCDay();
+
+    // A fortnightly recurrence saved without weekdays repeats on its service date's weekday
+    const weekdays =
+      rTask.recurrenceWeekdays && rTask.recurrenceWeekdays.length > 0
+        ? rTask.recurrenceWeekdays
+        : rTask.recurrenceType === 'quinzenal'
+          ? [WEEKDAYS_MAP[new Date(toUtc(t.date)).getUTCDay()]]
+          : [];
+    if (!weekdays.includes(WEEKDAYS_MAP[dayOfWeekIdx])) return false;
+    if (rTask.recurrenceType === 'semanal') return true;
+
+    // Fortnightly: every other week (Sunday to Saturday), counted from the service date's week
+    const start = toUtc(t.date);
+    const startWeek = start - new Date(start).getUTCDay() * DAY_MS;
+    const currentWeek = current - dayOfWeekIdx * DAY_MS;
+    const weeks = Math.round((currentWeek - startWeek) / (7 * DAY_MS));
+    return weeks >= 0 && weeks % 2 === 0;
   }
-  
-  if (rTask.recurrenceType === 'quinzenal') {
-    const partsStart = t.date.split('-').map(Number);
-    const partsCurrent = dateStr.split('-').map(Number);
-    const dStart = Date.UTC(partsStart[0], partsStart[1] - 1, partsStart[2]);
-    const dCurrent = Date.UTC(partsCurrent[0], partsCurrent[1] - 1, partsCurrent[2]);
-    
-    // Check difference in days
-    const diffTime = dCurrent - dStart;
-    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays >= 0 && diffDays % 14 === 0;
-  }
-  
+
   if (rTask.recurrenceType === 'mensal') {
     const partsStart = t.date.split('-').map(Number);
     const partsCurrent = dateStr.split('-').map(Number);
-    // Matches if it's the same day of the month as the start date
-    return partsStart[2] === partsCurrent[2];
+    if (!rTask.recurrenceWeekdays || rTask.recurrenceWeekdays.length === 0) {
+      // Saved without weekdays: the same day of the month as the service date
+      return partsStart[2] === partsCurrent[2];
+    }
+    // With weekdays: the chosen weekdays' Nth occurrence in the month, N being the service date's
+    const dayOfWeekIdx = new Date(Date.UTC(partsCurrent[0], partsCurrent[1] - 1, partsCurrent[2])).getUTCDay();
+    return (
+      rTask.recurrenceWeekdays.includes(WEEKDAY_ORDER_SUN[dayOfWeekIdx]) &&
+      weekdayOccurrenceInMonth(dateStr) === weekdayOccurrenceInMonth(t.date)
+    );
   }
   
   return false;

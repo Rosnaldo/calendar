@@ -351,6 +351,78 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+  it('na recorrência quinzenal, permite escolher os dias da semana, que são salvos', () => {
+    const handleSave = jest.fn().mockReturnValue(true);
+    const { container } = render(
+      <RecurrentRulesModal
+        isOpen={true}
+        onClose={jest.fn()}
+        onSave={handleSave}
+        task={null}
+        teams={mockTeams}
+        clients={mockClients}
+        defaultDate="2026-07-17" // Friday
+        defaultTeamId="team-1"
+        defaultHour={9.0}
+        exceptRecurrentTasks={[]}
+      />
+    );
+    fireEvent.change(container.querySelector('#client-select')!, { target: { value: 'client-1' } });
+    fireEvent.click(screen.getByText(/Avançar/i));
+
+    fireEvent.click(container.querySelector('#frequency-btn-quinzenal')!);
+    expect(container.querySelector('#recurrence-weekdays-selector')).toBeInTheDocument();
+    expect(container.querySelector(`#weekday-btn-${Weekday.Friday}`)).toHaveClass('bg-slate-800');
+    fireEvent.click(container.querySelector(`#weekday-btn-${Weekday.Monday}`)!);
+
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('Criar Regra'));
+    const saved = handleSave.mock.calls[0][0];
+    expect(saved.recurrenceType).toBe('quinzenal');
+    expect(saved.recurrenceWeekdays).toEqual([Weekday.Monday, Weekday.Friday]);
+  });
+
+  it('na recorrência mensal, permite escolher os dias da semana da semana do mês da data do serviço', () => {
+    const handleSave = jest.fn().mockReturnValue(true);
+    const { container } = render(
+      <RecurrentRulesModal
+        isOpen={true}
+        onClose={jest.fn()}
+        onSave={handleSave}
+        task={null}
+        teams={mockTeams}
+        clients={mockClients}
+        defaultDate="2026-07-17" // Friday, 3rd week of the month
+        defaultTeamId="team-1"
+        defaultHour={9.0}
+        exceptRecurrentTasks={[]}
+      />
+    );
+    fireEvent.change(container.querySelector('#client-select')!, { target: { value: 'client-1' } });
+    fireEvent.click(screen.getByText(/Avançar/i));
+
+    fireEvent.click(container.querySelector('#frequency-btn-mensal')!);
+    expect(container.querySelector('#recurrence-weekdays-selector')).toBeInTheDocument();
+    expect(container.querySelector('#recurrence-info-box')).toHaveTextContent('3ª semana do mês (dias 15 a 21)');
+    fireEvent.click(container.querySelector(`#weekday-btn-${Weekday.Monday}`)!);
+
+    fireEvent.click(screen.getByText(/Avançar/i));
+    // Exceções: the 3rd Monday of July (20th) is scheduled, the 4th (27th) is not
+    const day = (d: string) =>
+      Array.from(container.querySelector('#inline-calendar-exclusion')!.querySelectorAll('button')).find((b) =>
+        b.getAttribute('title')?.startsWith(d)
+      )!;
+    expect(day('20/7/2026').getAttribute('title')).toContain('Agendado');
+    expect(day('27/7/2026').getAttribute('title')).not.toContain('Agendado');
+
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('Criar Regra'));
+    const saved = handleSave.mock.calls[0][0];
+    expect(saved.recurrenceType).toBe('mensal');
+    expect(saved.recurrenceWeekdays).toEqual([Weekday.Monday, Weekday.Friday]);
+  });
+
   describe('Substituições de ocorrências da recorrência', () => {
     beforeEach(() => {
       jest.useFakeTimers();

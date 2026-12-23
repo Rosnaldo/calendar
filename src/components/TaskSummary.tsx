@@ -1,6 +1,6 @@
 import { User, Layers, Clock, Repeat, Users, MapPin, Phone } from 'lucide-react';
 import { Client, Team, Weekday, RecurrentTask, Task, Employee, AnyTask } from '../types';
-import { formatHour } from '../utils';
+import { describeRecurrence, formatHour } from '../utils';
 import { clientOfTask } from '../lib/clientSnapshot';
 
 interface TaskSummaryProps {
@@ -17,6 +17,8 @@ interface TaskSummaryProps {
   recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
   recurrenceWeekdays?: Weekday[];
   limiteDate?: string;
+  /** The recurrence's service date, when its fields are passed one by one. */
+  recurrenceDate?: string;
   title?: string;
   showTitle?: boolean;
   tasks?: AnyTask[];
@@ -39,6 +41,7 @@ export default function TaskSummary({
   recurrenceType: propRecurrenceType,
   recurrenceWeekdays: propRecurrenceWeekdays,
   limiteDate: propLimiteDate,
+  recurrenceDate: propRecurrenceDate,
   title,
   showTitle = false,
   tasks,
@@ -83,6 +86,8 @@ export default function TaskSummary({
     : (resolvedRecurrentTask?.limiteDate || resolvedRecurrentTask?.validUntil || (task as any)?.limiteDate || (task as any)?.validUntil);
 
   const recWeekdays = Array.isArray(rawWeekdays) ? rawWeekdays : [];
+  // The recurrence's service date: a monthly recurrence repeats on its weekdays' Nth occurrence
+  const recDate = propRecurrenceDate ?? resolvedRecurrentTask?.date;
   
   // A history task carries its own copy of the client.
   const client = propClientId === undefined ? clientOfTask(task, clients) : clients.find(c => c.id === cId);
@@ -91,18 +96,6 @@ export default function TaskSummary({
     ? `${client.address}${client.addressComplement ? ` - ${client.addressComplement}` : ''}`
     : '';
   const teamName = teams.find(t => t.id === tId)?.name || 'Sem Equipe (Não Atribuído)';
-
-  const WEEKDAY_ORDER = [
-    Weekday.Sunday,
-    Weekday.Monday,
-    Weekday.Tuesday,
-    Weekday.Wednesday,
-    Weekday.Thursday,
-    Weekday.Friday,
-    Weekday.Saturday
-  ];
-
-  const sortedWeekdays = [...recWeekdays].sort((a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b));
 
   return (
     <div className="space-y-3 font-sans text-left">
@@ -179,16 +172,7 @@ export default function TaskSummary({
           </label>
           <div className="text-xs text-slate-800 font-semibold font-sans">
             {isRec 
-              ? `Recorrente (${recType === 'semanal' ? `Semanal aos ${sortedWeekdays.map((d: any) => {
-                  if (d === Weekday.Sunday) return 'Domingos';
-                  if (d === Weekday.Monday) return 'Segundas';
-                  if (d === Weekday.Tuesday) return 'Terças';
-                  if (d === Weekday.Wednesday) return 'Quartas';
-                  if (d === Weekday.Thursday) return 'Quintas';
-                  if (d === Weekday.Friday) return 'Sextas';
-                  if (d === Weekday.Saturday) return 'Sábados';
-                  return d;
-                }).join(', ')}` : recType === 'quinzenal' ? 'quinzenal' : 'mensal'})${limDate ? ` — Até ${limDate.split('-').reverse().join('/')}` : ''}` 
+              ? `Recorrente (${describeRecurrence(recType, recWeekdays, recDate)})${limDate ? ` — Até ${limDate.split('-').reverse().join('/')}` : ''}` 
               : 'Atendimento Único'}
           </div>
         </div>

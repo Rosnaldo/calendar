@@ -24,7 +24,6 @@ function RecurrentRulesModalContent() {
   const {
     clientId,
     isRecurrent,
-    recurrenceType,
     recurrenceWeekdays,
     handleNextStep,
     handleSubmit,
@@ -191,8 +190,8 @@ function RecurrentRulesModalContent() {
                   if (dragThresholdRef.current) return;
                   if (clientId !== 'none') {
                     if (isRecurrent) {
-                      if (recurrenceType === 'semanal' && recurrenceWeekdays.length === 0) {
-                        setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência semanal.');
+                      if (recurrenceWeekdays.length === 0) {
+                        setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência.');
                         return;
                       }
                       setCurrentStep(3);
@@ -234,8 +233,8 @@ function RecurrentRulesModalContent() {
                     onClick={() => {
                       if (dragThresholdRef.current) return;
                       if (clientId !== 'none') {
-                        if (recurrenceType === 'semanal' && recurrenceWeekdays.length === 0) {
-                          setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência semanal.');
+                        if (recurrenceWeekdays.length === 0) {
+                          setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência.');
                           return;
                         }
                         setCurrentStep(4);
@@ -366,8 +365,8 @@ function RecurrentRulesModalContent() {
                     handleNextStep();
                   } else if (currentStep === 2) {
                     // Validations for Step 2 going to Step 3
-                    if (isRecurrent && recurrenceType === 'semanal' && recurrenceWeekdays.length === 0) {
-                      setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência semanal.');
+                    if (isRecurrent && recurrenceWeekdays.length === 0) {
+                      setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência.');
                       return;
                     }
                     setErrorMsg(null);

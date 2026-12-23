@@ -44,26 +44,6 @@ interface CalendarContextType {
   setChoiceModalTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
   choiceModalAction: 'click' | 'drag' | 'resize';
   setChoiceModalAction: React.Dispatch<React.SetStateAction<'click' | 'drag' | 'resize'>>;
-  pendingDragDetails: {
-    task: AnyTask;
-    teamId: string;
-    hour: number;
-  } | null;
-  setPendingDragDetails: React.Dispatch<React.SetStateAction<{
-    task: AnyTask;
-    teamId: string;
-    hour: number;
-  } | null>>;
-  pendingResizeDetails: {
-    task: AnyTask;
-    startHour: number;
-    duration: number;
-  } | null;
-  setPendingResizeDetails: React.Dispatch<React.SetStateAction<{
-    task: AnyTask;
-    startHour: number;
-    duration: number;
-  } | null>>;
   modalEditTask: AnyTask | null;
   setModalEditTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
   modalDefaultTeamId: string | null;
@@ -150,7 +130,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     selectedDate,
     setSelectedDate,
   } = useApp();
-  const { handleSaveTask, handleDeleteTask, handleChoiceSelect } = useTask();
+  const { handleSaveTask, handleDeleteTask, handleChoiceSelect, rescheduleOccurrence, resizeOccurrence } = useTask();
 
   const { teams } = useTeam();
   const historicalContext = useOptionalHistoricalTask();
@@ -170,10 +150,6 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     setChoiceModalTask,
     choiceModalAction,
     setChoiceModalAction,
-    pendingDragDetails,
-    setPendingDragDetails,
-    pendingResizeDetails,
-    setPendingResizeDetails,
     modalEditTask,
     setModalEditTask,
     modalDefaultTeamId,
@@ -201,6 +177,11 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
   const justResizedTaskIdRef = useRef<string | null>(null);
   const timelineGridRef = useRef<HTMLDivElement>(null);
   const latestResizeDetailsRef = useRef<{ startHour: number; duration: number } | null>(null);
+  // The pointerup listener below is bound once: it reads the latest handler through this ref.
+  const resizeOccurrenceRef = useRef(resizeOccurrence);
+  useEffect(() => {
+    resizeOccurrenceRef.current = resizeOccurrence;
+  });
 
   // Computed Values
   const isDayConcluded = concludedDays.includes(selectedDate);
@@ -392,14 +373,8 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setPendingDragDetails({
-      task: draggingTask,
-      teamId: destinationTeam,
-      hour: destinationHour,
-    });
-    setChoiceModalTask(draggingTask);
-    setChoiceModalAction('drag');
-    setIsChoiceModalOpen(true);
+    // A recurrence: only this day's occurrence moves, through a substitution.
+    rescheduleOccurrence({ task: draggingTask, teamId: destinationTeam, hour: destinationHour });
     handleDragEnd();
   };
 
@@ -420,14 +395,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setPendingDragDetails({
-      task: draggingTask,
-      teamId: '',
-      hour: 8.0,
-    });
-    setChoiceModalTask(draggingTask);
-    setChoiceModalAction('drag');
-    setIsChoiceModalOpen(true);
+    rescheduleOccurrence({ task: draggingTask, teamId: '', hour: 8.0 });
     handleDragEnd();
   };
 
@@ -666,14 +634,8 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
           )
         );
 
-        setPendingResizeDetails({
-          task: originalTask,
-          startHour: resizedStartHour,
-          duration: resizedDuration,
-        });
-        setChoiceModalTask(finalTask);
-        setChoiceModalAction('resize');
-        setIsChoiceModalOpen(true);
+        // A recurrence: only this day's occurrence changes, through a substitution.
+        resizeOccurrenceRef.current({ task: originalTask, startHour: resizedStartHour, duration: resizedDuration });
       }
 
       justResizedTaskIdRef.current = session.id;
@@ -726,10 +688,6 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
         setChoiceModalTask,
         choiceModalAction,
         setChoiceModalAction,
-        pendingDragDetails,
-        setPendingDragDetails,
-        pendingResizeDetails,
-        setPendingResizeDetails,
         modalEditTask,
         setModalEditTask,
         modalDefaultTeamId,

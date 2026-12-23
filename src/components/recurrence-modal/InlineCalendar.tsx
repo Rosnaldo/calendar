@@ -264,20 +264,22 @@ export function CalendarGrid({
               titleText += " - Agendado (Clique para cancelar)";
             }
           } else if (mode === 'preview') {
-            isSelectable = false;
-            dayStyle = item.isCurrentMonth ? "text-slate-700 border-slate-50 hover:bg-slate-100 hover:border-slate-200 hover:text-slate-900 cursor-default" : "text-slate-200 border-transparent cursor-default";
+            // With onDayClick a day is a link to it (e.g. the tooltip's calendar opens that day)
+            isSelectable = !!onDayClick;
+            const cursor = isSelectable ? 'cursor-pointer' : 'cursor-default';
+            dayStyle = item.isCurrentMonth ? `text-slate-700 border-slate-50 hover:bg-slate-100 hover:border-slate-200 hover:text-slate-900 ${cursor}` : `text-slate-200 border-transparent ${cursor}`;
             
             if (isActive) {
               dayStyle = isRecurrent
-                ? "bg-slate-800 text-white font-extrabold border-slate-800 cursor-default"
-                : "bg-blue-600 text-white font-extrabold border-blue-600 cursor-default";
+                ? `bg-slate-800 text-white font-extrabold border-slate-800 ${cursor}`
+                : `bg-blue-600 text-white font-extrabold border-blue-600 ${cursor}`;
             } else if (isAddition) {
-              dayStyle = "bg-sky-500 text-white font-extrabold border-sky-500 cursor-default";
+              dayStyle = `bg-sky-500 text-white font-extrabold border-sky-500 ${cursor}`;
             } else if (isExceptionCancelled) {
-              dayStyle = "bg-rose-50/50 text-rose-600 line-through border-rose-300/60 font-bold cursor-default";
+              dayStyle = `bg-rose-50/50 text-rose-600 line-through border-rose-300/60 font-bold ${cursor}`;
             }
 
-            titleText += `${isActive ? ' - Serviço Agendado' : ''}${isAddition && !isActive ? ' - Tarefa Adicional' : ''}${isExceptionCancelled ? ' - Cancelamento Exceção' : ''}`;
+            titleText += `${isActive ? ' - Serviço Agendado' : ''}${isAddition && !isActive ? ' - Tarefa Adicional' : ''}${isExceptionCancelled ? ' - Cancelamento Exceção' : ''}${isSelectable ? ' (Clique para ir ao dia)' : ''}`;
           }
 
           const isToday = todayStr === dateStr;

@@ -125,7 +125,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     duration,
     isRecurrent: true,
     recurrenceType,
-    recurrenceWeekdays: recurrenceType === 'semanal' ? recurrenceWeekdays : undefined,
+    recurrenceWeekdays,
     limiteDate: limiteDate || undefined,
     exceptions: {
       exclusions: localExceptions.map((d) => ({ id: d, date: d })),
@@ -341,9 +341,9 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     return null;
   })();
 
-  // Se a frequência for semanal, garante que o dia da semana correspondente à data do serviço venha habilitado.
+  // Garante que o dia da semana correspondente à data do serviço venha habilitado.
   useEffect(() => {
-    if (recurrenceType === 'semanal' && serviceDateWeekday) {
+    if (serviceDateWeekday) {
       setRecurrenceWeekdays((prev) => {
         if (prev.includes(serviceDateWeekday)) return prev;
         const next = [...prev, serviceDateWeekday];
@@ -369,8 +369,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     }
 
     if (currentStep === 2 && isRecurrent) {
-      if (isRecurrent && recurrenceType === 'semanal' && recurrenceWeekdays.length === 0) {
-        setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência semanal.');
+      if (isRecurrent && recurrenceWeekdays.length === 0) {
+        setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência.');
         return;
       }
       if (isRecurrent && limiteDate && date && limiteDate < date) {
@@ -387,8 +387,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
-    if (isRecurrent && recurrenceType === 'semanal' && recurrenceWeekdays.length === 0) {
-      setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência semanal.');
+    if (isRecurrent && recurrenceWeekdays.length === 0) {
+      setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência.');
       return;
     }
 
@@ -419,7 +419,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       employees: task?.employees || [],
       ...(isRecurrent && {
         recurrenceType,
-        recurrenceWeekdays: recurrenceType === 'semanal' ? recurrenceWeekdays : undefined,
+        recurrenceWeekdays,
         limiteDate: limiteDate || undefined,
         validUntil: limiteDate || undefined,
         exceptions: {

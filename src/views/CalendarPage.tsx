@@ -165,6 +165,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
     dragOverHour,
     handleDropRow,
     selectedDate,
+    setSelectedDate,
     TODAY_DATE,
   } = useCalendar();
 
@@ -518,6 +519,11 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
               exclusions={previewExclusions}
               substitutions={previewSubstitutions}
               todayStr={TODAY_DATE}
+              onDayClick={(day) => {
+                // Opens that day on the app's calendar
+                setIsHovered(false);
+                setSelectedDate(day);
+              }}
             />
             {(previewTask as RecurrentTask).isRecurrent && (
               <div className="mt-2 flex flex-wrap gap-2 justify-center text-[10px] font-bold font-sans">
@@ -1891,6 +1897,7 @@ function CalendarPageContent() {
         isRecurrent={choiceModalIsRecurrent}
         recurrenceType={choiceModalRecurrenceType}
         recurrenceWeekdays={choiceModalRecurrenceWeekdays}
+        recurrenceDate={resolvedRecurrentTask?.date}
       />
 
       {/* Adding / Editing Modal dialog wrapper */}

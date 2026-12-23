@@ -92,14 +92,12 @@ describe('CalendarContext - Teste de Drag/Drop e Resize para Tarefa Única e Rec
     expect(contextValue.isChoiceModalOpen).toBe(false);
   });
 
-  it('ao arrastar e soltar (drag & drop) uma tarefa recorrente, deve abrir o Choice Modal para perguntar', () => {
+  const renderCalendar = () => {
     let contextValue: any;
-
     function TestComponent() {
       contextValue = useCalendar();
       return null;
     }
-
     render(
       <AppProvider>
         <CalendarProvider>
@@ -107,27 +105,62 @@ describe('CalendarContext - Teste de Drag/Drop e Resize para Tarefa Única e Rec
         </CalendarProvider>
       </AppProvider>
     );
-
-    // Mock drag start of recurrent task
+    return () => contextValue;
+  };
+  const substitutions = () => useTaskStore.getState().tasks.filter((t) => t.isSubstitutionTask);
+  const parent = () => useTaskStore.getState().recurrentTasks.find((t) => t.id === recurrentTaskId)!;
+  const dragTo = (ctx: () => any, taskId: string, teamId: string, hour: number) => {
+    act(() => ctx().setDraggingTask(ctx().filteredTasksForDay.find((t: Task) => t.id === taskId)));
     act(() => {
-      contextValue.setDraggingTask(contextValue.filteredTasksForDay.find((t: Task) => t.id === recurrentTaskId));
+      ctx().setDragOverTeamId(teamId);
+      ctx().setDragOverHour(hour);
     });
-
-    // Mock drag over values (e.g. snapped hour = 16.0)
+    act(() => ctx().handleDropRow({ preventDefault: jest.fn() } as any, teamId));
+  };
+  const resizeBottom = (ctx: () => any, taskId: string, steps: number) => {
+    const task = ctx().filteredTasksForDay.find((t: Task) => t.id === taskId);
+    act(() => ctx().handleResizeStart({ stopPropagation: jest.fn(), preventDefault: jest.fn(), clientY: 0 } as any, task, 'bottom'));
     act(() => {
-      contextValue.setDragOverTeamId('team-1');
-      contextValue.setDragOverHour(16.0);
+      window.dispatchEvent(new MouseEvent('pointermove', { clientY: steps * 24 }));
     });
-
-    // Mock dropping row
     act(() => {
-      const mockEvent = { preventDefault: jest.fn() } as any;
-      contextValue.handleDropRow(mockEvent, 'team-1');
+      window.dispatchEvent(new MouseEvent('pointerup', { clientY: steps * 24 }));
     });
+  };
 
-    // Choice modal SHOULD be open
-    expect(contextValue.isChoiceModalOpen).toBe(true);
-    expect(contextValue.choiceModalAction).toBe('drag');
-    expect(contextValue.choiceModalTask?.id).toBe(recurrentTaskId);
+  it('ao arrastar e soltar uma tarefa recorrente, sem perguntar, só a ocorrência do dia muda, por uma substituição', () => {
+    const ctx = renderCalendar();
+    dragTo(ctx, recurrentTaskId, 'team-1', 16.0);
+
+    expect(ctx().isChoiceModalOpen).toBe(false);
+    const [substitution] = substitutions();
+    expect(substitution).toEqual(
+      expect.objectContaining({ recurrentTaskId, date: '2026-07-01', originalDate: '2026-07-01', teamId: 'team-1', startHour: 16.0 })
+    );
+    expect(parent()).toEqual(expect.objectContaining({ teamId: 'team-2', startHour: 14.0 }));
+    expect(parent().exceptions?.substitutions).toEqual([expect.objectContaining({ date: '2026-07-01', taskId: substitution.id })]);
+
+    // Dragging it again moves that substitution, without creating another
+    dragTo(ctx, substitution.id, 'team-2', 9.0);
+    expect(ctx().isChoiceModalOpen).toBe(false);
+    expect(substitutions()).toEqual([expect.objectContaining({ id: substitution.id, teamId: 'team-2', startHour: 9.0 })]);
+  });
+
+  it('ao redimensionar uma tarefa recorrente, sem perguntar, só a ocorrência do dia muda, por uma substituição', () => {
+    const ctx = renderCalendar();
+    resizeBottom(ctx, recurrentTaskId, 2); // +1h
+
+    expect(ctx().isChoiceModalOpen).toBe(false);
+    const [substitution] = substitutions();
+    expect(substitution).toEqual(
+      expect.objectContaining({ recurrentTaskId, originalDate: '2026-07-01', startHour: 14.0, duration: 3.0 })
+    );
+    expect(parent().duration).toBe(2.0);
+
+    // Resizing it again changes that substitution
+    resizeBottom(ctx, substitution.id, -2); // -1h
+    expect(ctx().isChoiceModalOpen).toBe(false);
+    expect(substitutions()).toEqual([expect.objectContaining({ id: substitution.id, duration: 2.0 })]);
+    expect(parent().duration).toBe(2.0);
   });
 });

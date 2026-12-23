@@ -62,7 +62,8 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
       clientId: 'client-2',
       clientNotes: 'Quinzenal recurring cleanup',
       isRecurrent: true,
-      recurrenceType: 'quinzenal'
+      recurrenceType: 'quinzenal',
+      recurrenceWeekdays: [Weekday.Friday]
     }),
   ];
 
@@ -176,5 +177,27 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
 
     expect(document.querySelector('#summary-exceptions')).not.toBeInTheDocument();
     expect(document.querySelector('.tooltip-scroll-container')).toHaveClass('touch-none');
+  });
+
+  it('clicar num dia do calendário da tooltip leva o calendário do app a esse dia', () => {
+    const { container } = render(<CalendarPage />);
+    const card = container.querySelector('#task-card-test-task-weekly-recurrent')!;
+    act(() => {
+      fireEvent.mouseEnter(card);
+    });
+    const calendar = document.querySelector('#tooltip-calendar-test-task-weekly-recurrent')!;
+    const day = (d: string) =>
+      Array.from(calendar.querySelectorAll('button')).find((b) => b.getAttribute('title')?.startsWith(d))!;
+
+    // Any day, scheduled or not
+    expect(day('24/7/2026').getAttribute('title')).toContain('Clique para ir ao dia');
+    expect(day('24/7/2026')).toHaveClass('cursor-pointer');
+    fireEvent.click(day('23/7/2026'));
+
+    const { setSelectedDate, triggerEditTask } = (useApp as jest.Mock).mock.results[0].value;
+    expect(setSelectedDate).toHaveBeenCalledWith('2026-07-23');
+    // The click does not reach the card (which would open its edit modal), and the tooltip closes
+    expect(triggerEditTask).not.toHaveBeenCalled();
+    expect(document.querySelector('#tooltip-calendar-test-task-weekly-recurrent')).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { useApp } from './AppContext';
-import { useTaskModal } from './TaskModalContext';
+import { PendingDragDetails, PendingResizeDetails, useTaskModal } from './TaskModalContext';
 import { AnyTask, Employee, ExclusionRule, RecurrentTask, Task } from '../types';
 import { checkOverlaps, formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate } from '../utils';
 import { pushToast, resolveTaskName, resolveTeamMembersForDate, ToastMessage } from './appHelpers';
@@ -51,6 +51,10 @@ export interface TaskContextType {
 
   // Actions
   handleChoiceSelect: (choice: 'single' | 'recurrent') => void;
+  /** Moves only this day's task to another team or hour; false if refused (employee conflict). */
+  rescheduleOccurrence: (details: PendingDragDetails) => boolean;
+  /** Changes only this day's task's hours; false if refused (employee conflict). */
+  resizeOccurrence: (details: PendingResizeDetails) => boolean;
   handleSaveTask: (
     taskData: Omit<Task, 'id' | 'employees'> & { id?: string; employees?: Employee[] },
     exceptionDates?: string[]
@@ -419,398 +423,351 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     setIsChoiceModalOpen,
     choiceModalTask,
     setChoiceModalTask,
-    choiceModalAction,
-    pendingDragDetails,
-    setPendingDragDetails,
-    pendingResizeDetails,
-    setPendingResizeDetails,
     setModalEditTask,
   } = useTaskModal();
+
+  /** Drag of a card on the calendar: moves only this day's task (a recurrence gets a substitution for it). */
+  const rescheduleOccurrence = ({ task, teamId, hour }: PendingDragDetails): boolean => {
+    const assignedTeamId = teamId || null;
+    if (!(task as RecurrentTask).isRecurrent) {
+      // Employees chosen in another team do not come along.
+      const ownEmployees = (task.teamId === assignedTeamId && task.employees) || [];
+      let taskEmployees = ownEmployees;
+      if (ownEmployees.length === 0 && assignedTeamId) {
+        const empIds = getTeamMembersForDate(selectedDate, assignedTeamId);
+        taskEmployees = empIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
+      }
+
+      const startA = hour;
+      const endA = hour + task.duration;
+      const otherTasksOnDay = tasks.filter(
+        (t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks) && t.id !== task.id
+      );
+
+      let conflictFound = false;
+      for (const existingTask of otherTasksOnDay) {
+        if (existingTask.teamId && existingTask.teamId === assignedTeamId) {
+          continue;
+        }
+
+        const startB = existingTask.startHour;
+        const endB = existingTask.startHour + existingTask.duration;
+        const overlapsInTime = startA < endB && startB < endA;
+
+        if (overlapsInTime) {
+          let existingEmployees: Employee[] = [];
+          if (existingTask.teamId) {
+            const isRec = (existingTask as any).isRecurrent;
+            if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
+              existingEmployees = existingTask.employees;
+            } else {
+              const empIds = getTeamMembersForDate(selectedDate, existingTask.teamId);
+              existingEmployees = empIds
+                .map((id) => employees.find((e) => e.id === id))
+                .filter(Boolean) as Employee[];
+            }
+          }
+
+          const sharedEmployees = taskEmployees.filter((emp) =>
+            existingEmployees.some((ee) => ee.id === emp.id)
+          );
+          if (sharedEmployees.length > 0) {
+            addToast(
+              'error',
+              'Conflito de Funcionário',
+              `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
+            );
+            conflictFound = true;
+            break;
+          }
+        }
+      }
+
+      if (conflictFound) return false;
+
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === task.id ? { ...t, teamId: assignedTeamId, startHour: hour, employees: ownEmployees } : t
+        )
+      );
+      addToast('success', 'Tarefa Reagendada', `"${getTaskName(task)}" foi atualizada.`);
+    } else {
+      const originalDate = selectedDate;
+      const subId = 'sub-' + Math.random().toString(36).substr(2, 9);
+      const substitutionTaskId = `substitution-${task.id}-${originalDate}-${Math.random().toString(36).substr(2, 5)}`;
+
+      const repEmpIds = assignedTeamId ? getTeamMembersForDate(originalDate, assignedTeamId) : [];
+      const repEmps = repEmpIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
+
+      const startA = hour;
+      const endA = hour + task.duration;
+      const otherTasksOnDay = tasks.filter(
+        (t) => isTaskOnDate(t, originalDate, exceptRecurrentTasks) && t.id !== task.id
+      );
+
+      let conflictFound = false;
+      for (const existingTask of otherTasksOnDay) {
+        if (existingTask.teamId && existingTask.teamId === assignedTeamId) {
+          continue;
+        }
+
+        const startB = existingTask.startHour;
+        const endB = existingTask.startHour + existingTask.duration;
+        const overlapsInTime = startA < endB && startB < endA;
+
+        if (overlapsInTime) {
+          let existingEmployees: Employee[] = [];
+          if (existingTask.teamId) {
+            const isRec = (existingTask as any).isRecurrent;
+            if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
+              existingEmployees = existingTask.employees;
+            } else {
+              const empIds = getTeamMembersForDate(originalDate, existingTask.teamId);
+              existingEmployees = empIds
+                .map((id) => employees.find((e) => e.id === id))
+                .filter(Boolean) as Employee[];
+            }
+          }
+
+          const sharedEmployees = repEmps.filter((emp) =>
+            existingEmployees.some((ee) => ee.id === emp.id)
+          );
+          if (sharedEmployees.length > 0) {
+            addToast(
+              'error',
+              'Conflito de Funcionário',
+              `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
+            );
+            conflictFound = true;
+            break;
+          }
+        }
+      }
+
+      if (conflictFound) return false;
+
+      setTasks((prev) => {
+        const updated = prev.map((t) => {
+          if (t.id === task.id) {
+            const rTask = t as RecurrentTask;
+            const subs = rTask.exceptions?.substitutions || [];
+            return {
+              ...rTask,
+              exceptions: {
+                ...rTask.exceptions,
+                substitutions: [...subs, { id: subId, date: originalDate, taskId: substitutionTaskId }],
+              },
+            } as RecurrentTask;
+          }
+          return t;
+        });
+
+        const replacement: Task = {
+          id: substitutionTaskId,
+          teamId: assignedTeamId,
+          date: originalDate,
+          startHour: hour,
+          duration: task.duration,
+          clientId: task.clientId,
+          clientNotes: task.clientNotes,
+          isSubstitutionTask: true,
+          recurrentTaskId: task.id,
+          originalDate,
+          isRecurrent: false,
+          employees: [], // the whole team of the day
+        };
+
+        return [...updated, replacement];
+      });
+
+      addToast('success', 'Tarefa Reagendada', `Apenas esta ocorrência de "${getTaskName(task)}" foi atualizada.`);
+    }
+    return true;
+  };
+
+  /** Resize of a card on the calendar: changes only this day's task (a recurrence gets a substitution for it). */
+  const resizeOccurrence = ({ task, startHour, duration }: PendingResizeDetails): boolean => {
+    if (!(task as RecurrentTask).isRecurrent) {
+      let taskEmployees = task.employees || [];
+      if ((!task.employees || task.employees.length === 0) && task.teamId) {
+        const empIds = getTeamMembersForDate(selectedDate, task.teamId);
+        taskEmployees = empIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
+      }
+
+      const startA = startHour;
+      const endA = startHour + duration;
+      const otherTasksOnDay = tasks.filter(
+        (t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks) && t.id !== task.id
+      );
+
+      let conflictFound = false;
+      for (const existingTask of otherTasksOnDay) {
+        if (existingTask.teamId && existingTask.teamId === task.teamId) {
+          continue;
+        }
+
+        const startB = existingTask.startHour;
+        const endB = existingTask.startHour + existingTask.duration;
+        const overlapsInTime = startA < endB && startB < endA;
+
+        if (overlapsInTime) {
+          let existingEmployees: Employee[] = [];
+          if (existingTask.teamId) {
+            const isRec = (existingTask as any).isRecurrent;
+            if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
+              existingEmployees = existingTask.employees;
+            } else {
+              const empIds = getTeamMembersForDate(selectedDate, existingTask.teamId);
+              existingEmployees = empIds
+                .map((id) => employees.find((e) => e.id === id))
+                .filter(Boolean) as Employee[];
+            }
+          }
+
+          const sharedEmployees = taskEmployees.filter((emp) =>
+            existingEmployees.some((ee) => ee.id === emp.id)
+          );
+          if (sharedEmployees.length > 0) {
+            addToast(
+              'error',
+              'Conflito de Funcionário',
+              `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
+            );
+            conflictFound = true;
+            break;
+          }
+        }
+      }
+
+      if (conflictFound) return false;
+
+      setTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? { ...t, startHour, duration } : t))
+      );
+      addToast('success', 'Duração Atualizada', `"${getTaskName(task)}" foi alterada.`);
+    } else {
+      const originalDate = selectedDate;
+      const subId = 'sub-' + Math.random().toString(36).substr(2, 9);
+      const substitutionTaskId = `substitution-${task.id}-${originalDate}-${Math.random().toString(36).substr(2, 5)}`;
+
+      const repEmpIds = task.teamId ? getTeamMembersForDate(originalDate, task.teamId) : [];
+      const repEmps = repEmpIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
+
+      const startA = startHour;
+      const endA = startHour + duration;
+      const otherTasksOnDay = tasks.filter(
+        (t) => isTaskOnDate(t, originalDate, exceptRecurrentTasks) && t.id !== task.id
+      );
+
+      let conflictFound = false;
+      for (const existingTask of otherTasksOnDay) {
+        if (existingTask.teamId && existingTask.teamId === task.teamId) {
+          continue;
+        }
+
+        const startB = existingTask.startHour;
+        const endB = existingTask.startHour + existingTask.duration;
+        const overlapsInTime = startA < endB && startB < endA;
+
+        if (overlapsInTime) {
+          let existingEmployees: Employee[] = [];
+          if (existingTask.teamId) {
+            const isRec = (existingTask as any).isRecurrent;
+            if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
+              existingEmployees = existingTask.employees;
+            } else {
+              const empIds = getTeamMembersForDate(originalDate, existingTask.teamId);
+              existingEmployees = empIds
+                .map((id) => employees.find((e) => e.id === id))
+                .filter(Boolean) as Employee[];
+            }
+          }
+
+          const sharedEmployees = repEmps.filter((emp) =>
+            existingEmployees.some((ee) => ee.id === emp.id)
+          );
+          if (sharedEmployees.length > 0) {
+            addToast(
+              'error',
+              'Conflito de Funcionário',
+              `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
+            );
+            conflictFound = true;
+            break;
+          }
+        }
+      }
+
+      if (conflictFound) return false;
+
+      setTasks((prev) => {
+        const updated = prev.map((t) => {
+          if (t.id === task.id) {
+            const rTask = t as RecurrentTask;
+            const subs = rTask.exceptions?.substitutions || [];
+            return {
+              ...rTask,
+              exceptions: {
+                ...rTask.exceptions,
+                substitutions: [...subs, { id: subId, date: originalDate, taskId: substitutionTaskId }],
+              },
+            } as RecurrentTask;
+          }
+          return t;
+        });
+
+        const replacement: Task = {
+          id: substitutionTaskId,
+          teamId: task.teamId,
+          date: originalDate,
+          startHour,
+          duration,
+          clientId: task.clientId,
+          clientNotes: task.clientNotes,
+          isSubstitutionTask: true,
+          recurrentTaskId: task.id,
+          originalDate,
+          isRecurrent: false,
+          employees: [], // the whole team of the day
+        };
+
+        return [...updated, replacement];
+      });
+
+      addToast('success', 'Duração Atualizada', `Apenas esta ocorrência de "${getTaskName(task)}" foi alterada.`);
+    }
+    return true;
+  };
 
   const handleChoiceSelect = (choice: 'single' | 'recurrent') => {
     if (!choiceModalTask) return;
 
-    if (choiceModalAction === 'click') {
-      if (choice === 'single') {
-        if (!(choiceModalTask as RecurrentTask).isRecurrent) {
-          setModalEditTask(choiceModalTask);
-          setIsSingleModalOpen(true);
-        } else {
-          const substitutionTaskId = `substitution-${choiceModalTask.id}-${selectedDate}-${Math.random().toString(36).substr(2, 5)}`;
-          setModalEditTask({
-            ...choiceModalTask,
-            id: substitutionTaskId,
-            isRecurrent: false,
-            isSubstitutionTask: true,
-            recurrentTaskId: choiceModalTask.id,
-            originalDate: selectedDate,
-            date: selectedDate,
-          });
-          setIsSingleModalOpen(true);
-        }
+    if (choice === 'single') {
+      if (!(choiceModalTask as RecurrentTask).isRecurrent) {
+        setModalEditTask(choiceModalTask);
+        setIsSingleModalOpen(true);
       } else {
-        // From a substitution, "all occurrences" edits its recurrent task.
-        const recurrent = choiceModalTask.isSubstitutionTask
-          ? tasks.find((t) => t.id === choiceModalTask.recurrentTaskId)
-          : choiceModalTask;
-        if (recurrent) {
-          setModalEditTask(recurrent);
-          setIsModalOpen(true);
-        }
+        const substitutionTaskId = `substitution-${choiceModalTask.id}-${selectedDate}-${Math.random().toString(36).substr(2, 5)}`;
+        setModalEditTask({
+          ...choiceModalTask,
+          id: substitutionTaskId,
+          isRecurrent: false,
+          isSubstitutionTask: true,
+          recurrentTaskId: choiceModalTask.id,
+          originalDate: selectedDate,
+          date: selectedDate,
+        });
+        setIsSingleModalOpen(true);
       }
-    } else if (choiceModalAction === 'drag') {
-      if (!pendingDragDetails) return;
-      const { task, teamId, hour } = pendingDragDetails;
-      const assignedTeamId = teamId || null;
-
-      if (choice === 'single') {
-        if (!(task as RecurrentTask).isRecurrent) {
-          // Employees chosen in another team do not come along.
-          const ownEmployees = (task.teamId === assignedTeamId && task.employees) || [];
-          let taskEmployees = ownEmployees;
-          if (ownEmployees.length === 0 && assignedTeamId) {
-            const empIds = getTeamMembersForDate(selectedDate, assignedTeamId);
-            taskEmployees = empIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
-          }
-
-          const startA = hour;
-          const endA = hour + task.duration;
-          const otherTasksOnDay = tasks.filter(
-            (t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks) && t.id !== task.id
-          );
-
-          let conflictFound = false;
-          for (const existingTask of otherTasksOnDay) {
-            if (existingTask.teamId && existingTask.teamId === assignedTeamId) {
-              continue;
-            }
-
-            const startB = existingTask.startHour;
-            const endB = existingTask.startHour + existingTask.duration;
-            const overlapsInTime = startA < endB && startB < endA;
-
-            if (overlapsInTime) {
-              let existingEmployees: Employee[] = [];
-              if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent;
-                if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
-                  existingEmployees = existingTask.employees;
-                } else {
-                  const empIds = getTeamMembersForDate(selectedDate, existingTask.teamId);
-                  existingEmployees = empIds
-                    .map((id) => employees.find((e) => e.id === id))
-                    .filter(Boolean) as Employee[];
-                }
-              }
-
-              const sharedEmployees = taskEmployees.filter((emp) =>
-                existingEmployees.some((ee) => ee.id === emp.id)
-              );
-              if (sharedEmployees.length > 0) {
-                addToast(
-                  'error',
-                  'Conflito de Funcionário',
-                  `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
-                );
-                conflictFound = true;
-                break;
-              }
-            }
-          }
-
-          if (conflictFound) {
-            setPendingDragDetails(null);
-            setIsChoiceModalOpen(false);
-            setChoiceModalTask(null);
-            return;
-          }
-
-          setTasks((prev) =>
-            prev.map((t) =>
-              t.id === task.id ? { ...t, teamId: assignedTeamId, startHour: hour, employees: ownEmployees } : t
-            )
-          );
-          addToast('success', 'Tarefa Reagendada', `"${getTaskName(task)}" foi atualizada.`);
-        } else {
-          const originalDate = selectedDate;
-          const subId = 'sub-' + Math.random().toString(36).substr(2, 9);
-          const substitutionTaskId = `substitution-${task.id}-${originalDate}-${Math.random().toString(36).substr(2, 5)}`;
-
-          const repEmpIds = assignedTeamId ? getTeamMembersForDate(originalDate, assignedTeamId) : [];
-          const repEmps = repEmpIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
-
-          const startA = hour;
-          const endA = hour + task.duration;
-          const otherTasksOnDay = tasks.filter(
-            (t) => isTaskOnDate(t, originalDate, exceptRecurrentTasks) && t.id !== task.id
-          );
-
-          let conflictFound = false;
-          for (const existingTask of otherTasksOnDay) {
-            if (existingTask.teamId && existingTask.teamId === assignedTeamId) {
-              continue;
-            }
-
-            const startB = existingTask.startHour;
-            const endB = existingTask.startHour + existingTask.duration;
-            const overlapsInTime = startA < endB && startB < endA;
-
-            if (overlapsInTime) {
-              let existingEmployees: Employee[] = [];
-              if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent;
-                if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
-                  existingEmployees = existingTask.employees;
-                } else {
-                  const empIds = getTeamMembersForDate(originalDate, existingTask.teamId);
-                  existingEmployees = empIds
-                    .map((id) => employees.find((e) => e.id === id))
-                    .filter(Boolean) as Employee[];
-                }
-              }
-
-              const sharedEmployees = repEmps.filter((emp) =>
-                existingEmployees.some((ee) => ee.id === emp.id)
-              );
-              if (sharedEmployees.length > 0) {
-                addToast(
-                  'error',
-                  'Conflito de Funcionário',
-                  `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
-                );
-                conflictFound = true;
-                break;
-              }
-            }
-          }
-
-          if (conflictFound) {
-            setPendingDragDetails(null);
-            setIsChoiceModalOpen(false);
-            setChoiceModalTask(null);
-            return;
-          }
-
-          setTasks((prev) => {
-            const updated = prev.map((t) => {
-              if (t.id === task.id) {
-                const rTask = t as RecurrentTask;
-                const subs = rTask.exceptions?.substitutions || [];
-                return {
-                  ...rTask,
-                  exceptions: {
-                    ...rTask.exceptions,
-                    substitutions: [...subs, { id: subId, date: originalDate, taskId: substitutionTaskId }],
-                  },
-                } as RecurrentTask;
-              }
-              return t;
-            });
-
-            const replacement: Task = {
-              id: substitutionTaskId,
-              teamId: assignedTeamId,
-              date: originalDate,
-              startHour: hour,
-              duration: task.duration,
-              clientId: task.clientId,
-              clientNotes: task.clientNotes,
-              isSubstitutionTask: true,
-              recurrentTaskId: task.id,
-              originalDate,
-              isRecurrent: false,
-              employees: [], // the whole team of the day
-            };
-
-            return [...updated, replacement];
-          });
-
-          addToast('success', 'Tarefa Reagendada', `Apenas esta ocorrência de "${getTaskName(task)}" foi atualizada.`);
-        }
-      } else {
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === task.id
-              ? { ...t, teamId: assignedTeamId, startHour: hour, isRecurrent: true }
-              : t
-          )
-        );
-        addToast('success', 'Série de Repetição Atualizada', `Toda a repetição de "${getTaskName(task)}" foi reagendada.`);
+    } else {
+      // From a substitution, "all occurrences" edits its recurrent task.
+      const recurrent = choiceModalTask.isSubstitutionTask
+        ? tasks.find((t) => t.id === choiceModalTask.recurrentTaskId)
+        : choiceModalTask;
+      if (recurrent) {
+        setModalEditTask(recurrent);
+        setIsModalOpen(true);
       }
-      setPendingDragDetails(null);
-    } else if (choiceModalAction === 'resize') {
-      if (!pendingResizeDetails) return;
-      const { task, startHour, duration } = pendingResizeDetails;
-
-      if (choice === 'single') {
-        if (!(task as RecurrentTask).isRecurrent) {
-          let taskEmployees = task.employees || [];
-          if ((!task.employees || task.employees.length === 0) && task.teamId) {
-            const empIds = getTeamMembersForDate(selectedDate, task.teamId);
-            taskEmployees = empIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
-          }
-
-          const startA = startHour;
-          const endA = startHour + duration;
-          const otherTasksOnDay = tasks.filter(
-            (t) => isTaskOnDate(t, selectedDate, exceptRecurrentTasks) && t.id !== task.id
-          );
-
-          let conflictFound = false;
-          for (const existingTask of otherTasksOnDay) {
-            if (existingTask.teamId && existingTask.teamId === task.teamId) {
-              continue;
-            }
-
-            const startB = existingTask.startHour;
-            const endB = existingTask.startHour + existingTask.duration;
-            const overlapsInTime = startA < endB && startB < endA;
-
-            if (overlapsInTime) {
-              let existingEmployees: Employee[] = [];
-              if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent;
-                if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
-                  existingEmployees = existingTask.employees;
-                } else {
-                  const empIds = getTeamMembersForDate(selectedDate, existingTask.teamId);
-                  existingEmployees = empIds
-                    .map((id) => employees.find((e) => e.id === id))
-                    .filter(Boolean) as Employee[];
-                }
-              }
-
-              const sharedEmployees = taskEmployees.filter((emp) =>
-                existingEmployees.some((ee) => ee.id === emp.id)
-              );
-              if (sharedEmployees.length > 0) {
-                addToast(
-                  'error',
-                  'Conflito de Funcionário',
-                  `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
-                );
-                conflictFound = true;
-                break;
-              }
-            }
-          }
-
-          if (conflictFound) {
-            setPendingResizeDetails(null);
-            setIsChoiceModalOpen(false);
-            setChoiceModalTask(null);
-            return;
-          }
-
-          setTasks((prev) =>
-            prev.map((t) => (t.id === task.id ? { ...t, startHour, duration } : t))
-          );
-          addToast('success', 'Duração Atualizada', `"${getTaskName(task)}" foi alterada.`);
-        } else {
-          const originalDate = selectedDate;
-          const subId = 'sub-' + Math.random().toString(36).substr(2, 9);
-          const substitutionTaskId = `substitution-${task.id}-${originalDate}-${Math.random().toString(36).substr(2, 5)}`;
-
-          const repEmpIds = task.teamId ? getTeamMembersForDate(originalDate, task.teamId) : [];
-          const repEmps = repEmpIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
-
-          const startA = startHour;
-          const endA = startHour + duration;
-          const otherTasksOnDay = tasks.filter(
-            (t) => isTaskOnDate(t, originalDate, exceptRecurrentTasks) && t.id !== task.id
-          );
-
-          let conflictFound = false;
-          for (const existingTask of otherTasksOnDay) {
-            if (existingTask.teamId && existingTask.teamId === task.teamId) {
-              continue;
-            }
-
-            const startB = existingTask.startHour;
-            const endB = existingTask.startHour + existingTask.duration;
-            const overlapsInTime = startA < endB && startB < endA;
-
-            if (overlapsInTime) {
-              let existingEmployees: Employee[] = [];
-              if (existingTask.teamId) {
-                const isRec = (existingTask as any).isRecurrent;
-                if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
-                  existingEmployees = existingTask.employees;
-                } else {
-                  const empIds = getTeamMembersForDate(originalDate, existingTask.teamId);
-                  existingEmployees = empIds
-                    .map((id) => employees.find((e) => e.id === id))
-                    .filter(Boolean) as Employee[];
-                }
-              }
-
-              const sharedEmployees = repEmps.filter((emp) =>
-                existingEmployees.some((ee) => ee.id === emp.id)
-              );
-              if (sharedEmployees.length > 0) {
-                addToast(
-                  'error',
-                  'Conflito de Funcionário',
-                  `O funcionário ${sharedEmployees[0].name} já está escalado para a tarefa "${getTaskName(existingTask)}" no mesmo horário (${formatHour(existingTask.startHour)} - ${formatHour(existingTask.startHour + existingTask.duration)}).`
-                );
-                conflictFound = true;
-                break;
-              }
-            }
-          }
-
-          if (conflictFound) {
-            setPendingResizeDetails(null);
-            setIsChoiceModalOpen(false);
-            setChoiceModalTask(null);
-            return;
-          }
-
-          setTasks((prev) => {
-            const updated = prev.map((t) => {
-              if (t.id === task.id) {
-                const rTask = t as RecurrentTask;
-                const subs = rTask.exceptions?.substitutions || [];
-                return {
-                  ...rTask,
-                  exceptions: {
-                    ...rTask.exceptions,
-                    substitutions: [...subs, { id: subId, date: originalDate, taskId: substitutionTaskId }],
-                  },
-                } as RecurrentTask;
-              }
-              return t;
-            });
-
-            const replacement: Task = {
-              id: substitutionTaskId,
-              teamId: task.teamId,
-              date: originalDate,
-              startHour,
-              duration,
-              clientId: task.clientId,
-              clientNotes: task.clientNotes,
-              isSubstitutionTask: true,
-              recurrentTaskId: task.id,
-              originalDate,
-              isRecurrent: false,
-              employees: [], // the whole team of the day
-            };
-
-            return [...updated, replacement];
-          });
-
-          addToast('success', 'Duração Atualizada', `Apenas esta ocorrência de "${getTaskName(task)}" foi alterada.`);
-        }
-      } else {
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.id === task.id ? { ...t, startHour, duration, isRecurrent: true } : t
-          )
-        );
-        addToast('success', 'Série de Repetição Atualizada', `A duração da série "${getTaskName(task)}" foi atualizada.`);
-      }
-      setPendingResizeDetails(null);
     }
 
     setIsChoiceModalOpen(false);
@@ -825,6 +782,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         exceptRecurrentTasks,
         setExceptRecurrentTasks,
         handleChoiceSelect,
+        rescheduleOccurrence,
+        resizeOccurrence,
         handleSaveTask,
         handleDeleteTask,
       }}

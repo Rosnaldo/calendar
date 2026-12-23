@@ -1,7 +1,6 @@
 /**
  * Closing a day: turning its tasks, recurrent-task occurrences and roster
- * into frozen history. Pure functions, used by the daily job
- * (src/server/closeDay.ts), which closes the day before today.
+ * into frozen history. Pure functions, used by closeDay (src/server/closeDay.ts).
  */
 import type { Client, Employee, RecurrentTask, Task, TaskHistory, Team, TeamDayEmployees, TeamDayEmployeesHistory } from '../types';
 import { findClientSnapshot } from './clientSnapshot';

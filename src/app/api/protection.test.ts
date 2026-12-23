@@ -13,7 +13,7 @@ jest.mock('@/src/db', () => ({
 }));
 
 /** Routes with their own access check. */
-const OTHERS = ['auth/[...all]/route.ts', 'cron/close-day/route.ts'];
+const OTHERS = ['auth/[...all]/route.ts'];
 
 const routes = (readdirSync(__dirname, { recursive: true }) as string[]).filter((f) => f.endsWith('route.ts'));
 

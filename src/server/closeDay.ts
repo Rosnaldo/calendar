@@ -26,13 +26,13 @@ export interface CloseDayResult {
 }
 
 /**
- * Moves `date` (the day before today) to history: its one-off tasks,
+ * Moves `date` to history: its one-off tasks,
  * recurrent-task occurrences and roster. The live one-off tasks and roster of
  * that day are deleted. Running it again does nothing.
  */
 export async function closeDay(date: string): Promise<CloseDayResult> {
   return db.transaction(async (tx) => {
-    // Serializes concurrent runs for the same day (e.g. a retried cron).
+    // Serializes concurrent runs for the same day.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`close-day:${date}`}))`);
 
     const [dayTasks, recurrent, teams, rosters, closedRosters, closedTasks, clients] = await Promise.all([

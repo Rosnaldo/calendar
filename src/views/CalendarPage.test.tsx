@@ -215,4 +215,88 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
     expect(document.querySelector('.tooltip-scroll-container')).toBeInTheDocument();
     expect(document.querySelector('[id^="tooltip-calendar-"]')).not.toBeInTheDocument();
   });
+
+  describe('toque: segurar 1 segundo para arrastar ou redimensionar', () => {
+    const pointer = (type: string, clientY: number, pointerType: string) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientY, button: 0 });
+      Object.assign(ev, { pointerId: 1, pointerType });
+      return ev;
+    };
+    const touch = (x: number, y: number) => ({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] });
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+      act(() => jest.runOnlyPendingTimers());
+      jest.useRealTimers();
+    });
+
+    it('um toque rápido não arrasta: o clique abre a edição', () => {
+      const { container } = render(<CalendarPage />);
+      const card = container.querySelector('#task-card-test-task-unique-1')!;
+      fireEvent.touchStart(card, touch(10, 10));
+      act(() => jest.advanceTimersByTime(500));
+      fireEvent.touchEnd(card, touch(10, 10));
+      fireEvent.click(card);
+      act(() => jest.advanceTimersByTime(1000));
+      expect(card).not.toHaveClass('opacity-40');
+      expect(document.querySelector('#single-task-client-select')).toBeInTheDocument();
+    });
+
+    it('segurar 1 segundo começa o arrasto, e o clique seguinte não abre a edição', () => {
+      const { container } = render(<CalendarPage />);
+      const card = container.querySelector('#task-card-test-task-unique-1')!;
+      fireEvent.touchStart(card, touch(10, 10));
+      act(() => jest.advanceTimersByTime(999));
+      expect(card).not.toHaveClass('opacity-40');
+      act(() => jest.advanceTimersByTime(1));
+      // Dragging: the card is dimmed
+      expect(card).toHaveClass('opacity-40');
+      expect(card).toHaveClass('ring-slate-800');
+
+      // Released without moving: the drag ends, and the click does not open the edit form
+      fireEvent.touchEnd(card, touch(10, 10));
+      fireEvent.click(card);
+      expect(card).not.toHaveClass('opacity-40');
+      expect(document.querySelector('#single-task-client-select')).not.toBeInTheDocument();
+    });
+
+    it('mover o dedo antes de 1 segundo rola a página em vez de arrastar', () => {
+      const { container } = render(<CalendarPage />);
+      const card = container.querySelector('#task-card-test-task-unique-1')!;
+      fireEvent.touchStart(card, touch(10, 10));
+      fireEvent.touchMove(card, touch(10, 40));
+      act(() => jest.advanceTimersByTime(1500));
+      expect(card).not.toHaveClass('opacity-40');
+    });
+
+    it('a alça de redimensionar espera 1 segundo no toque, e responde na hora com o mouse', () => {
+      const setup = () => {
+        const { container, unmount } = render(<CalendarPage />);
+        const card = container.querySelector('#task-card-test-task-unique-1')!;
+        const bottom = card.querySelector('[title="Arraste para alterar a duração"]')!;
+        return { bottom, unmount, resizing: () => card.classList.contains('cursor-ns-resize') };
+      };
+
+      let view = setup();
+      fireEvent(view.bottom, pointer('pointerdown', 100, 'touch'));
+      act(() => jest.advanceTimersByTime(999));
+      expect(view.resizing()).toBe(false);
+      act(() => jest.advanceTimersByTime(1));
+      expect(view.resizing()).toBe(true);
+      view.unmount();
+
+      // Moving before the hold ends cancels it
+      view = setup();
+      fireEvent(view.bottom, pointer('pointerdown', 100, 'touch'));
+      fireEvent(window, pointer('pointermove', 130, 'touch'));
+      act(() => jest.advanceTimersByTime(1500));
+      expect(view.resizing()).toBe(false);
+      view.unmount();
+
+      // The mouse resizes at once
+      view = setup();
+      fireEvent(view.bottom, pointer('pointerdown', 100, 'mouse'));
+      expect(view.resizing()).toBe(true);
+    });
+  });
 });

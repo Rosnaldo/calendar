@@ -2,7 +2,7 @@ import React, { createContext, useContext } from 'react';
 import { useApp } from './AppContext';
 import { PendingDragDetails, PendingResizeDetails, useTaskModal } from './TaskModalContext';
 import { AnyTask, Employee, ExclusionRule, RecurrentTask, Task } from '../types';
-import { checkOverlaps, formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate } from '../utils';
+import { formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate } from '../utils';
 import { pushToast, resolveTaskName, resolveTeamMembersForDate, ToastMessage } from './appHelpers';
 
 /**
@@ -109,7 +109,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     if (taskData.isSubstitutionTask && taskData.originalDate) {
       taskData = { ...taskData, date: taskData.originalDate };
     }
-    const teamIdToAssign = taskData.teamId;
     const isNewSubstitution = !!(
       taskData.isSubstitutionTask &&
       taskData.recurrentTaskId &&
@@ -175,27 +174,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           date: taskData.originalDate!
         } as any
       ];
-    }
-
-    if (teamIdToAssign) {
-      const overlap = checkOverlaps(
-        tempTasks,
-        teamIdToAssign,
-        taskData.date,
-        taskData.startHour,
-        taskData.duration,
-        isSplitting ? undefined : (isNewSubstitution ? undefined : taskData.id),
-        updatedExceptions
-      );
-
-      if (overlap) {
-        const teamName = teams.find(t => t.id === teamIdToAssign)?.name || 'Equipe';
-        addToast(
-          'warning',
-          'Sobreposição Permitida',
-          `Atenção: A ${teamName} possui outra tarefa agendada neste horário ("${getTaskName(overlap)}"), mas a tarefa foi salva.`
-        );
-      }
     }
 
     if (isSplitting) {

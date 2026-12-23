@@ -4,7 +4,7 @@ import { TeamProvider, useOptionalTeam, useTeam } from './TeamContext';
 import { TaskProvider, useOptionalTask, useTask } from './TaskContext';
 import { TaskModalProvider, useOptionalTaskModal, useTaskModal } from './TaskModalContext';
 import { Task, Team, Client, Employee, RecurrentTask, ExclusionRule, AnyTask } from '../types';
-import { isTaskOnDate, checkOverlaps, getTaskEmployees, formatHour, INITIAL_TEAMS } from '../utils';
+import { isTaskOnDate, getTaskEmployees, formatHour, INITIAL_TEAMS } from '../utils';
 
 interface CalendarContextType {
   // Calendar states
@@ -506,28 +506,6 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
         duration: resizedDuration,
       };
 
-      const otherTasks = currentTasks.filter(t => t.id !== session.id);
-      const overlap = finalTask.teamId
-        ? checkOverlaps(
-            otherTasks,
-            finalTask.teamId,
-            finalTask.date,
-            resizedStartHour,
-            resizedDuration,
-            finalTask.id,
-            exceptRecurrentTasksRef.current
-          )
-        : null;
-
-      if (overlap) {
-        const teamName = teams.find(t => t.id === finalTask.teamId)?.name || 'Equipe';
-        addToast(
-          'warning',
-          'Sobreposição Permitida',
-          `Atenção: A ${teamName} possui outra tarefa agendada neste horário ("${getTaskName(overlap)}"), mas a alteração foi salva.`
-        );
-      }
-
       if (!(finalTask as RecurrentTask).isRecurrent) {
         // Let's validate employee conflicts
         const finalEmployees = getTaskEmployees(finalTask);
@@ -603,9 +581,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
               : t
           )
         );
-        if (!overlap) {
-          addToast('success', 'Duração Atualizada', `"${getTaskName(finalTask)}" foi alterada.`);
-        }
+        addToast('success', 'Duração Atualizada', `"${getTaskName(finalTask)}" foi alterada.`);
       } else {
         setTasks((prev) =>
           prev.map(t =>

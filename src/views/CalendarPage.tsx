@@ -143,6 +143,10 @@ interface TaskCardProps {
   key?: any;
 }
 
+// Touch: how long a card or a resize handle is held still before dragging or resizing it.
+export const LONG_PRESS_MS = 1000;
+const LONG_PRESS_SLOP = 8;
+
 function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const {
     isDayConcluded,
@@ -191,89 +195,178 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const [coords, setCoords] = React.useState<{ top: number; left: number; positionClass: 'right' | 'left' } | null>(null);
   const hoverTimeoutRef = React.useRef<any>(null);
 
+  // On touch, dragging and resizing start only after holding the card (or its resize
+  // handle) still for LONG_PRESS_MS: a quick tap stays a click, which opens the edit form,
+  // and a swipe before the hold ends scrolls the page.
   const touchStartPosRef = React.useRef<{ x: number; y: number } | null>(null);
   const isTouchDraggingRef = React.useRef(false);
+  const movedSinceArmedRef = React.useRef(false);
+  const pressTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelHandlePressRef = React.useRef<(() => void) | null>(null);
+  const [isPressArmed, setIsPressArmed] = React.useState(false);
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current) clearTimeout(pressTimerRef.current);
+    pressTimerRef.current = null;
+  };
+
+  // Keeps the click that follows a hold from opening the edit form.
+  const suppressNextClick = () => {
+    justResizedTaskIdRef.current = task.id;
+    setTimeout(() => {
+      if (justResizedTaskIdRef.current === task.id) justResizedTaskIdRef.current = null;
+    }, 300);
+  };
 
   const handleTouchStartCard = (e: React.TouchEvent) => {
     if (isReadOnly || isResizing) return;
     const target = e.target as HTMLElement;
     if (target.getAttribute('title')?.includes('Arraste para')) return;
+    if (e.touches.length !== 1) return;
 
-    if (e.touches.length === 1) {
-      touchStartPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      isTouchDraggingRef.current = false;
-    }
+    touchStartPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    isTouchDraggingRef.current = false;
+    movedSinceArmedRef.current = false;
+    clearPressTimer();
+    pressTimerRef.current = setTimeout(() => {
+      pressTimerRef.current = null;
+      isTouchDraggingRef.current = true;
+      setIsPressArmed(true);
+      navigator.vibrate?.(30);
+      suppressNextClick();
+      handleDragStart({ preventDefault: () => {} } as any, task);
+    }, LONG_PRESS_MS);
   };
 
   const handleTouchMoveCard = (e: React.TouchEvent) => {
     if (isReadOnly || isResizing || !touchStartPosRef.current || e.touches.length !== 1) return;
 
     const touch = e.touches[0];
-    const dx = touch.clientX - touchStartPosRef.current.x;
-    const dy = touch.clientY - touchStartPosRef.current.y;
-    const dist = Math.sqrt(dx * dx + dy * dy);
+    const dist = Math.hypot(touch.clientX - touchStartPosRef.current.x, touch.clientY - touchStartPosRef.current.y);
 
-    if (dist > 8 && !isTouchDraggingRef.current) {
-      isTouchDraggingRef.current = true;
-      handleDragStart({ preventDefault: () => {} } as any, task);
+    if (!isTouchDraggingRef.current) {
+      // Moved before the hold ended: a scroll, not a drag.
+      if (dist > LONG_PRESS_SLOP) {
+        clearPressTimer();
+        touchStartPosRef.current = null;
+      }
+      return;
     }
 
-    if (isTouchDraggingRef.current) {
-      if (e.cancelable) {
-        e.preventDefault();
-      }
-      const targetElem = document.elementFromPoint(touch.clientX, touch.clientY);
-      const cellElem = targetElem?.closest('[data-team-id]') as HTMLElement | null;
-      if (cellElem) {
-        const teamId = cellElem.getAttribute('data-team-id');
-        const slotVal = cellElem.getAttribute('data-slot-hour');
-        if (teamId && slotVal !== null) {
-          const slotHour = parseFloat(slotVal);
-          if (!isNaN(slotHour)) {
-            setDragOverTeamId(teamId);
-            setDragOverHour(slotHour);
-          }
+    if (dist > LONG_PRESS_SLOP) movedSinceArmedRef.current = true;
+    const targetElem = document.elementFromPoint(touch.clientX, touch.clientY);
+    const cellElem = targetElem?.closest('[data-team-id]') as HTMLElement | null;
+    if (cellElem) {
+      const teamId = cellElem.getAttribute('data-team-id');
+      const slotVal = cellElem.getAttribute('data-slot-hour');
+      if (teamId && slotVal !== null) {
+        const slotHour = parseFloat(slotVal);
+        if (!isNaN(slotHour)) {
+          setDragOverTeamId(teamId);
+          setDragOverHour(slotHour);
         }
       }
     }
   };
 
   const handleTouchEndCard = (e: React.TouchEvent) => {
+    clearPressTimer();
     if (isTouchDraggingRef.current) {
-      const changedTouch = e.changedTouches[0];
-      let dropTeamId = dragOverTeamId;
-      let dropHour = dragOverHour;
+      // Held, then released without moving: nothing to drop.
+      if (movedSinceArmedRef.current) {
+        const changedTouch = e.changedTouches[0];
+        let dropTeamId = dragOverTeamId;
+        let dropHour = dragOverHour;
 
-      if (changedTouch) {
-        const targetElem = document.elementFromPoint(changedTouch.clientX, changedTouch.clientY);
-        const cellElem = targetElem?.closest('[data-team-id]') as HTMLElement | null;
-        if (cellElem) {
-          const teamId = cellElem.getAttribute('data-team-id');
-          const slotVal = cellElem.getAttribute('data-slot-hour');
-          if (teamId && slotVal !== null) {
-            dropTeamId = teamId;
-            const slotHour = parseFloat(slotVal);
-            if (!isNaN(slotHour)) {
-              dropHour = slotHour;
+        if (changedTouch) {
+          const targetElem = document.elementFromPoint(changedTouch.clientX, changedTouch.clientY);
+          const cellElem = targetElem?.closest('[data-team-id]') as HTMLElement | null;
+          if (cellElem) {
+            const teamId = cellElem.getAttribute('data-team-id');
+            const slotVal = cellElem.getAttribute('data-slot-hour');
+            if (teamId && slotVal !== null) {
+              dropTeamId = teamId;
+              const slotHour = parseFloat(slotVal);
+              if (!isNaN(slotHour)) {
+                dropHour = slotHour;
+              }
             }
           }
         }
-      }
 
-      if (dropTeamId && dropHour !== null) {
-        handleDropRow(e, dropTeamId);
+        if (dropTeamId && dropHour !== null) {
+          handleDropRow(e, dropTeamId);
+        }
       }
       handleDragEnd();
-      justResizedTaskIdRef.current = task.id;
-      setTimeout(() => {
-        if (justResizedTaskIdRef.current === task.id) {
-          justResizedTaskIdRef.current = null;
-        }
-      }, 300);
+      suppressNextClick();
     }
 
     touchStartPosRef.current = null;
     isTouchDraggingRef.current = false;
+    movedSinceArmedRef.current = false;
+    setIsPressArmed(false);
+  };
+
+  // React listens to touchmove passively: block the page scroll natively once a drag is armed.
+  React.useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const blockScroll = (ev: TouchEvent) => {
+      if (isTouchDraggingRef.current && ev.cancelable) ev.preventDefault();
+    };
+    el.addEventListener('touchmove', blockScroll, { passive: false });
+    return () => el.removeEventListener('touchmove', blockScroll);
+  }, []);
+
+  React.useEffect(
+    () => () => {
+      clearPressTimer();
+      cancelHandlePressRef.current?.();
+    },
+    []
+  );
+
+  // A resize handle: the mouse resizes at once; a touch only after holding it still.
+  const handleResizePointerDown = (e: React.PointerEvent, direction: 'top' | 'bottom') => {
+    const el = e.currentTarget as HTMLElement;
+    if (e.pointerType !== 'touch') {
+      el.setPointerCapture?.(e.pointerId);
+      handleResizeStart(e, task, direction);
+      return;
+    }
+
+    e.stopPropagation();
+    cancelHandlePressRef.current?.();
+    const { pointerId, clientX, clientY } = e;
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId === pointerId && Math.hypot(ev.clientX - clientX, ev.clientY - clientY) > LONG_PRESS_SLOP) cancel();
+    };
+    const timer = setTimeout(() => {
+      cancel();
+      navigator.vibrate?.(30);
+      try {
+        el.setPointerCapture?.(pointerId);
+      } catch {
+        // The pointer may already be gone.
+      }
+      handleResizeStart(
+        { clientY, stopPropagation: () => {}, preventDefault: () => {} } as unknown as React.PointerEvent,
+        task,
+        direction
+      );
+    }, LONG_PRESS_MS);
+    const cancel = () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', cancel);
+      window.removeEventListener('pointercancel', cancel);
+      cancelHandlePressRef.current = null;
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', cancel);
+    window.addEventListener('pointercancel', cancel);
+    cancelHandlePressRef.current = cancel;
   };
 
   const isResizing = resizingTaskId === task.id;
@@ -566,6 +659,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         onTouchMove={isReadOnly ? undefined : handleTouchMoveCard}
         onTouchEnd={isReadOnly ? undefined : handleTouchEndCard}
         onTouchCancel={isReadOnly ? undefined : handleTouchEndCard}
+        onContextMenu={isReadOnly ? undefined : (e) => touchStartPosRef.current && e.preventDefault()}
         onClick={() => {
           // Visitors see the details on hover/tap; the click opens the edit form.
           if (!canEdit || justResizedTaskIdRef.current === task.id) {
@@ -575,13 +669,13 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className={`relative rounded-xl border flex flex-row items-center justify-between py-0.5 px-2 select-none my-0 mx-1 border-opacity-70 overflow-hidden ${styles.bg} ${styles.bgHover} group ${
+        className={`relative rounded-xl border flex flex-row items-center justify-between py-0.5 px-2 select-none [-webkit-touch-callout:none] my-0 mx-1 border-opacity-70 overflow-hidden ${styles.bg} ${styles.bgHover} group ${
           isResizing 
             ? 'cursor-ns-resize ring-2 ring-slate-800 shadow-md scale-[1.01] z-30 transition-none' 
             : isReadOnly
               ? 'cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
               : 'cursor-grab active:cursor-grabbing hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
-        } ${isThisCardDragging ? 'opacity-40 ring-2 ring-slate-400 pointer-events-none' : isOtherCardDragging ? 'pointer-events-none opacity-40' : ''}`}
+        } ${isPressArmed ? 'ring-2 ring-slate-800 shadow-lg' : ''} ${isThisCardDragging ? 'opacity-40 ring-2 ring-slate-400 pointer-events-none' : isOtherCardDragging ? 'pointer-events-none opacity-40' : ''}`}
         style={{
           gridRowStart: rowStart,
           gridRowEnd: rowStart + rowSpan,
@@ -598,10 +692,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         {/* Top Resize Handle visual bar */}
         {!isReadOnly && (
           <div
-            onPointerDown={(e) => {
-              (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-              handleResizeStart(e, task, 'top');
-            }}
+            onPointerDown={(e) => handleResizePointerDown(e, 'top')}
             className="absolute top-0 left-0 right-0 h-3 md:h-1.5 cursor-ns-resize z-25 touch-none"
             title="Arraste para alterar o horário de início"
           />
@@ -610,10 +701,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         {/* Bottom Resize Handle visual bar */}
         {!isReadOnly && (
           <div
-            onPointerDown={(e) => {
-              (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-              handleResizeStart(e, task, 'bottom');
-            }}
+            onPointerDown={(e) => handleResizePointerDown(e, 'bottom')}
             className="absolute bottom-0 left-0 right-0 h-3 md:h-1.5 cursor-ns-resize z-25 touch-none"
             title="Arraste para alterar a duração"
           />
@@ -641,6 +729,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
       onTouchMove={isReadOnly ? undefined : handleTouchMoveCard}
       onTouchEnd={isReadOnly ? undefined : handleTouchEndCard}
       onTouchCancel={isReadOnly ? undefined : handleTouchEndCard}
+      onContextMenu={isReadOnly ? undefined : (e) => touchStartPosRef.current && e.preventDefault()}
       onClick={() => {
         // Visitors see the details on hover/tap; the click opens the edit form.
         if (!canEdit || justResizedTaskIdRef.current === task.id) {
@@ -650,13 +739,13 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
       }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`relative rounded-xl border flex flex-col justify-between px-2 py-1.5 select-none my-0 mx-1 border-opacity-70 overflow-hidden ${styles.bg} ${styles.bgHover} group ${
+      className={`relative rounded-xl border flex flex-col justify-between px-2 py-1.5 select-none [-webkit-touch-callout:none] my-0 mx-1 border-opacity-70 overflow-hidden ${styles.bg} ${styles.bgHover} group ${
         isResizing 
           ? 'cursor-ns-resize ring-2 ring-slate-800 shadow-md scale-[1.01] z-30 transition-none' 
           : isReadOnly
             ? 'cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
             : 'cursor-grab active:cursor-grabbing hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
-      } ${isThisCardDragging ? 'opacity-40 ring-2 ring-slate-400 pointer-events-none' : isOtherCardDragging ? 'pointer-events-none opacity-40' : ''}`}
+      } ${isPressArmed ? 'ring-2 ring-slate-800 shadow-lg' : ''} ${isThisCardDragging ? 'opacity-40 ring-2 ring-slate-400 pointer-events-none' : isOtherCardDragging ? 'pointer-events-none opacity-40' : ''}`}
       style={{
         gridRowStart: rowStart,
         gridRowEnd: rowStart + rowSpan,
@@ -673,11 +762,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
       {/* Top Resize Handle visual bar */}
       {!isReadOnly && (
         <div
-          onPointerDown={(e) => {
-            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-            handleResizeStart(e, task, 'top');
-          }}
-          className="absolute top-0 left-0 right-0 h-3 md:h-2 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-25 touch-none"
+          onPointerDown={(e) => handleResizePointerDown(e, 'top')}
+          className="absolute top-0 left-0 right-0 h-3 md:h-2 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity z-25 touch-none"
           title="Arraste para alterar o horário de início"
         >
           <div className="w-8 h-1 md:h-0.5 rounded bg-slate-400/[0.45] hover:bg-slate-600 transition-colors" />
@@ -687,11 +773,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
       {/* Bottom Resize Handle visual bar */}
       {!isReadOnly && (
         <div
-          onPointerDown={(e) => {
-            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-            handleResizeStart(e, task, 'bottom');
-          }}
-          className="absolute bottom-0 left-0 right-0 h-3 md:h-2 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-25 touch-none"
+          onPointerDown={(e) => handleResizePointerDown(e, 'bottom')}
+          className="absolute bottom-0 left-0 right-0 h-3 md:h-2 cursor-ns-resize flex items-center justify-center opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity z-25 touch-none"
           title="Arraste para alterar a duração"
         >
           <div className="w-8 h-1 md:h-0.5 rounded bg-slate-400/[0.45] hover:bg-slate-600 transition-colors" />

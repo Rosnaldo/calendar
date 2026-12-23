@@ -99,19 +99,19 @@ export default function TaskCreateChoiceModal({
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => onSelectChoice('single')}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-sm"
-            >
-              <Calendar size={14} className="text-blue-100" />
-              Tarefa Única
-            </button>
-            <button
-              type="button"
               onClick={() => onSelectChoice('recurrent')}
               className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-sm"
             >
               <Repeat size={13} className="text-slate-300" />
               Regra de Recorrência
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectChoice('single')}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shadow-sm"
+            >
+              <Calendar size={14} className="text-blue-100" />
+              Tarefa Única
             </button>
           </div>
         </div>

@@ -20,16 +20,9 @@ const StepExcecoes: React.FC = () => {
           <InlineCalendar
             year={exclusaoYear}
             month={exclusaoMonth}
-            onMonthChange={(updater) => {
-              setExclusaoMonth((prev) => {
-                const next = updater(prev);
-                if (prev === 0 && next === 11) {
-                  setExclusaoYear((y) => y - 1);
-                } else if (prev === 11 && next === 0) {
-                  setExclusaoYear((y) => y + 1);
-                }
-                return next;
-              });
+            onMonthChange={(y, m) => {
+              setExclusaoYear(y);
+              setExclusaoMonth(m);
             }}
             mode="exclusion"
             onDayClick={toggleExceptionDay}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Trash2, Save, AlertCircle, ChevronLeft, ChevronRight, Repeat } from 'lucide-react';
+import { X, Trash2, Save, AlertCircle, ChevronLeft, ChevronRight, Repeat, CalendarDays } from 'lucide-react';
 import { useRecurrenceModal, RecurrenceModalProvider, RecurrentRulesModalProps } from '../../context/RecurrenceModalContext';
 import { useRecurrence, RecurrenceProvider } from '../../context/RecurrenceContext';
 import StepOpcoesFixas from './StepOpcoesFixas';
@@ -7,12 +7,14 @@ import StepDataRecorrencia from './StepDataRecorrencia';
 import StepExcecoes from './StepExcecoes';
 import StepConfirmar from './StepConfirmar';
 import { useDragScroll } from '../../hooks/useDragScroll';
+import { formatFriendlyDate } from '../../utils';
 
 function RecurrentRulesModalContent() {
   const {
     onClose,
     onDelete,
     task,
+    defaultDate,
     currentStep,
     setCurrentStep,
     errorMsg,
@@ -86,8 +88,19 @@ function RecurrentRulesModalContent() {
         }`}>
           <div className="flex items-center gap-2.5">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 font-sans leading-tight">
+              <h2 className="text-sm font-bold text-slate-900 font-sans leading-tight flex items-center gap-2 flex-wrap">
                 {task ? 'Editar (Regra / Recorrência)' : 'Criar (Regra / Recorrência)'}
+                {/* The day the edit was opened from */}
+                {task && defaultDate && (
+                  <span
+                    id="task-modal-reference-date"
+                    title={`Data de referência: ${formatFriendlyDate(defaultDate)}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[11px] font-semibold text-indigo-700"
+                  >
+                    <CalendarDays size={11} />
+                    {defaultDate.split('-').reverse().join('/')}
+                  </span>
+                )}
               </h2>
             </div>
           </div>

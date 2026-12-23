@@ -216,6 +216,25 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
     expect(document.querySelector('[id^="tooltip-calendar-"]')).not.toBeInTheDocument();
   });
 
+  it('só o nome do cliente abre a edição: clicar no resto do card não abre', () => {
+    const { container } = render(<CalendarPage />);
+    const card = container.querySelector('#task-card-test-task-unique-1')!;
+    fireEvent.click(card);
+    expect(document.querySelector('#single-task-client-select')).not.toBeInTheDocument();
+
+    const name = card.querySelector('[role="button"]')!;
+    expect(name.getAttribute('title')).toContain('clique para editar');
+    fireEvent.click(name);
+    expect(document.querySelector('#single-task-client-select')).toBeInTheDocument();
+  });
+
+  it('o nome do cliente abre a edição pelo teclado', () => {
+    const { container } = render(<CalendarPage />);
+    const name = container.querySelector('#task-card-test-task-unique-1 [role="button"]')!;
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(document.querySelector('#single-task-client-select')).toBeInTheDocument();
+  });
+
   describe('toque: segurar 1 segundo para arrastar ou redimensionar', () => {
     const pointer = (type: string, clientY: number, pointerType: string) => {
       const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientY, button: 0 });
@@ -230,13 +249,14 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
       jest.useRealTimers();
     });
 
-    it('um toque rápido não arrasta: o clique abre a edição', () => {
+    it('um toque rápido no nome do cliente não arrasta: o clique abre a edição', () => {
       const { container } = render(<CalendarPage />);
       const card = container.querySelector('#task-card-test-task-unique-1')!;
-      fireEvent.touchStart(card, touch(10, 10));
+      const name = card.querySelector('[role="button"]')!;
+      fireEvent.touchStart(name, touch(10, 10));
       act(() => jest.advanceTimersByTime(500));
-      fireEvent.touchEnd(card, touch(10, 10));
-      fireEvent.click(card);
+      fireEvent.touchEnd(name, touch(10, 10));
+      fireEvent.click(name);
       act(() => jest.advanceTimersByTime(1000));
       expect(card).not.toHaveClass('opacity-40');
       expect(document.querySelector('#single-task-client-select')).toBeInTheDocument();
@@ -253,9 +273,9 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
       expect(card).toHaveClass('opacity-40');
       expect(card).toHaveClass('ring-slate-800');
 
-      // Released without moving: the drag ends, and the click does not open the edit form
+      // Released without moving: the drag ends, and the click (on the name) does not open the edit form
       fireEvent.touchEnd(card, touch(10, 10));
-      fireEvent.click(card);
+      fireEvent.click(card.querySelector('[role="button"]')!);
       expect(card).not.toHaveClass('opacity-40');
       expect(document.querySelector('#single-task-client-select')).not.toBeInTheDocument();
     });

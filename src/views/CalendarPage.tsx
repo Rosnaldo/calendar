@@ -529,6 +529,28 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   // A closed day shows its history: the recurrence calendar does not apply to it
   const showTooltipCalendar = !isDayConcluded;
 
+  // Only the client name opens the edit form, not the rest of the card. Visitors see the
+  // details on hover/tap. Not after a resize (its pointer up also clicks).
+  const openEdit = () => {
+    if (!canEdit || justResizedTaskIdRef.current === task.id) return;
+    triggerEditTask(task);
+  };
+  const editNameProps = canEdit
+    ? {
+        role: 'button' as const,
+        tabIndex: 0,
+        onClick: openEdit,
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openEdit();
+          }
+        },
+        title: `${clientName} — clique para editar`,
+        className: 'cursor-pointer hover:underline underline-offset-2 focus:outline-none focus-visible:underline',
+      }
+    : { title: clientName, className: '' };
+
   const cardRect = cardRef.current?.getBoundingClientRect();
   const tooltipHeight = tooltipRef.current?.offsetHeight || 340;
   const rawArrowTop = cardRect && coords
@@ -595,13 +617,9 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
               id={`tooltip-calendar-${task.id}`}
               year={previewYear}
               month={previewMonth}
-              onMonthChange={(updater) => {
-                setPreviewMonth((prev) => {
-                  const next = updater(prev);
-                  if (prev === 0 && next === 11) setPreviewYear((y) => y - 1);
-                  else if (prev === 11 && next === 0) setPreviewYear((y) => y + 1);
-                  return next;
-                });
+              onMonthChange={(y, m) => {
+                setPreviewYear(y);
+                setPreviewMonth(m);
               }}
               mode="preview"
               task={previewTask}
@@ -660,20 +678,13 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         onTouchEnd={isReadOnly ? undefined : handleTouchEndCard}
         onTouchCancel={isReadOnly ? undefined : handleTouchEndCard}
         onContextMenu={isReadOnly ? undefined : (e) => touchStartPosRef.current && e.preventDefault()}
-        onClick={() => {
-          // Visitors see the details on hover/tap; the click opens the edit form.
-          if (!canEdit || justResizedTaskIdRef.current === task.id) {
-            return;
-          }
-          triggerEditTask(task);
-        }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         className={`relative rounded-xl border flex flex-row items-center justify-between py-0.5 px-2 select-none [-webkit-touch-callout:none] my-0 mx-1 border-opacity-70 overflow-hidden ${styles.bg} ${styles.bgHover} group ${
           isResizing 
             ? 'cursor-ns-resize ring-2 ring-slate-800 shadow-md scale-[1.01] z-30 transition-none' 
             : isReadOnly
-              ? 'cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
+              ? 'cursor-default hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
               : 'cursor-grab active:cursor-grabbing hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
         } ${isPressArmed ? 'ring-2 ring-slate-800 shadow-lg' : ''} ${isThisCardDragging ? 'opacity-40 ring-2 ring-slate-400 pointer-events-none' : isOtherCardDragging ? 'pointer-events-none opacity-40' : ''}`}
         style={{
@@ -708,8 +719,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         )}
 
         <div className="pl-1.5 flex items-center justify-between w-full min-w-0 gap-1.5 overflow-hidden">
-          <h4 className="text-[10px] font-bold leading-normal tracking-tight text-slate-800 truncate" title={clientName}>
-            {clientName}
+          <h4 className="text-[10px] font-bold leading-normal tracking-tight text-slate-800 truncate">
+            <span {...editNameProps}>{clientName}</span>
           </h4>
         </div>
 
@@ -730,20 +741,13 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
       onTouchEnd={isReadOnly ? undefined : handleTouchEndCard}
       onTouchCancel={isReadOnly ? undefined : handleTouchEndCard}
       onContextMenu={isReadOnly ? undefined : (e) => touchStartPosRef.current && e.preventDefault()}
-      onClick={() => {
-        // Visitors see the details on hover/tap; the click opens the edit form.
-        if (!canEdit || justResizedTaskIdRef.current === task.id) {
-          return;
-        }
-        triggerEditTask(task);
-      }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={`relative rounded-xl border flex flex-col justify-between px-2 py-1.5 select-none [-webkit-touch-callout:none] my-0 mx-1 border-opacity-70 overflow-hidden ${styles.bg} ${styles.bgHover} group ${
         isResizing 
           ? 'cursor-ns-resize ring-2 ring-slate-800 shadow-md scale-[1.01] z-30 transition-none' 
           : isReadOnly
-            ? 'cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
+            ? 'cursor-default hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
             : 'cursor-grab active:cursor-grabbing hover:shadow-md hover:scale-[1.01] transition-all duration-150 z-10'
       } ${isPressArmed ? 'ring-2 ring-slate-800 shadow-lg' : ''} ${isThisCardDragging ? 'opacity-40 ring-2 ring-slate-400 pointer-events-none' : isOtherCardDragging ? 'pointer-events-none opacity-40' : ''}`}
       style={{
@@ -790,9 +794,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
                 className={`text-[10px] font-bold leading-snug tracking-tight text-slate-800 break-words [word-break:break-word] overflow-hidden ${
                   task.duration <= 1 ? 'line-clamp-2' : task.duration <= 2 ? 'line-clamp-3' : 'line-clamp-4'
                 }`}
-                title={clientName}
               >
-                {clientName}
+                <span {...editNameProps}>{clientName}</span>
               </h4>
             </div>
           </div>

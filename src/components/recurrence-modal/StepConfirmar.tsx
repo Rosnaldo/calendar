@@ -58,16 +58,9 @@ const StepConfirmar: React.FC = () => {
         <InlineCalendar
           year={previewYear}
           month={previewMonth}
-          onMonthChange={(updater) => {
-            setPreviewMonth((prev) => {
-              const next = updater(prev);
-              if (prev === 0 && next === 11) {
-                setPreviewYear((y) => y - 1);
-              } else if (prev === 11 && next === 0) {
-                setPreviewYear((y) => y + 1);
-              }
-              return next;
-            });
+          onMonthChange={(y, m) => {
+            setPreviewYear(y);
+            setPreviewMonth(m);
           }}
           mode="preview"
         />

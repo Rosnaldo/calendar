@@ -9,7 +9,11 @@ import TodayTag from '../TodayTag';
 interface InlineCalendarProps {
   year: number;
   month: number;
-  onMonthChange: (updater: (prev: number) => number) => void;
+  /**
+   * The month shown after the arrows: its year and month (0-11), turning the year
+   * at December/January. Callers just store both.
+   */
+  onMonthChange: (year: number, month: number) => void;
   mode: 'exclusion' | 'preview';
   onDayClick?: (dateStr: string) => void;
 }
@@ -107,23 +111,10 @@ export function CalendarGrid({
   const isRecurrent = !!(task as { isRecurrent?: boolean }).isRecurrent;
   const localExceptions = exclusions;
 
-  const handlePrevMonth = () => {
-    onMonthChange((prev) => {
-      if (prev === 0) {
-        return 11;
-      }
-      return prev - 1;
-    });
-  };
-
-  const handleNextMonth = () => {
-    onMonthChange((prev) => {
-      if (prev === 11) {
-        return 0;
-      }
-      return prev + 1;
-    });
-  };
+  // From the year and month shown, not from state updaters: an updater may run more than
+  // once (React does so in dev), which turned the year more than once (Dec/2025 → Jan/2028).
+  const handlePrevMonth = () => (month === 0 ? onMonthChange(year - 1, 11) : onMonthChange(year, month - 1));
+  const handleNextMonth = () => (month === 11 ? onMonthChange(year + 1, 0) : onMonthChange(year, month + 1));
 
   // Generate days grid
   const daysInMonth = new Date(year, month + 1, 0).getDate();

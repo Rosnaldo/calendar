@@ -720,3 +720,42 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
   });
 });
 
+
+describe('RecurrentRulesModal - data de referência no título', () => {
+  beforeEach(() => {
+    (useApp as jest.Mock).mockReturnValue({ TODAY_DATE: '2026-07-17', isDateClosed: () => false });
+  });
+
+  const renderModal = (task: unknown) =>
+    render(
+      <RecurrentRulesModal
+        isOpen={true}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+        task={task as never}
+        teams={[{ id: 'team-1', name: 'Equipe Alfa', color: 'sky', slug: 'equipe-alfa' } as never]}
+        clients={[{ id: 'client-1', name: 'Cliente Residencial' }]}
+        defaultDate="2026-07-24"
+        defaultTeamId="team-1"
+        defaultHour={9.0}
+        exceptRecurrentTasks={[]}
+      />
+    );
+
+  it('ao editar, mostra ao lado do título o dia a partir do qual a regra é editada', () => {
+    renderModal({
+      id: 'task-recurrent-1', clientId: 'client-1', teamId: 'team-1', date: '2026-07-17', startHour: 9, duration: 2,
+      isRecurrent: true, recurrenceType: 'semanal', recurrenceWeekdays: [Weekday.Friday], employees: [],
+    });
+    const title = screen.getByText('Editar (Regra / Recorrência)');
+    const chip = document.querySelector('#task-modal-reference-date')!;
+    expect(title).toContainElement(chip as HTMLElement);
+    expect(chip).toHaveTextContent('24/07/2026'); // the calendar's day, not the rule's start
+  });
+
+  it('ao criar, não mostra a data de referência', () => {
+    renderModal(null);
+    expect(screen.getByText('Criar (Regra / Recorrência)')).toBeInTheDocument();
+    expect(document.querySelector('#task-modal-reference-date')).not.toBeInTheDocument();
+  });
+});

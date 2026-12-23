@@ -254,13 +254,10 @@ export default function SingleTaskModal({
           )}
 
           {task?.isSubstitutionTask && (
-            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-850 text-xs flex items-start gap-2.5 font-medium animate-in fade-in">
-              <AlertCircle size={18} className="shrink-0 text-amber-500 mt-0.5" />
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-850 text-xs flex items-center gap-2.5 font-medium animate-in fade-in">
+              <AlertCircle size={18} className="shrink-0 text-amber-500" />
               <div>
                 <p className="font-bold font-sans">Tarefa de Substituição</p>
-                <p className="text-amber-700 mt-0.5 font-sans font-medium">
-                  Aviso: Esta é uma tarefa de substituição de uma regra de recorrência, com opções próprias para este dia (no lugar da ocorrência, se houver uma). Alterações feitas aqui serão salvas apenas para este dia.
-                </p>
               </div>
             </div>
           )}

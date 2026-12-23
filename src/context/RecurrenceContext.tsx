@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import JSZip from 'jszip';
 import { RecurrentTask, Weekday, SubstitutionRule } from '../types';
-import { getTimeSlots, formatFriendlyDate } from '../utils';
+import { getTimeSlots, formatFriendlyDate, isRecurrenceOccurrence } from '../utils';
+import { useApp } from './AppContext';
 import { useRecurrenceModal } from './RecurrenceModalContext';
 
 const WEEKDAY_ORDER = [
@@ -45,7 +46,10 @@ interface RecurrenceContextType {
   newExceptionDate: string;
   setNewExceptionDate: React.Dispatch<React.SetStateAction<string>>;
 
-  /** The task's substitutions, made from "edit this occurrence": shown here, never edited. */
+  /**
+   * The recurrence's substitutions: made from "edit this occurrence" on the calendar, or here by
+   * clicking a day outside the occurrences (an additional day).
+   */
   localSubstitutions: SubstitutionRule[];
 
   // Actions & derived values
@@ -53,6 +57,10 @@ interface RecurrenceContextType {
   handleDownloadZip: () => Promise<void>;
   addDateToExceptions: (dateToAdd: string) => void;
   toggleDateInExceptions: (dateToToggle: string) => void;
+  /** Substitution dates outside the occurrences of the form's schedule: additional days. */
+  additionalDays: string[];
+  /** Exceções calendar click: an occurrence toggles its exclusion, another day its substitution. */
+  toggleExceptionDay: (dateStr: string) => void;
   getShortFriendly: (dStr: string) => string;
   handleSubmit: (e?: React.FormEvent) => void;
   handleNextStep: () => void;
@@ -106,6 +114,24 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
 
   // Date substitutions states
   const [localSubstitutions, setLocalSubstitutions] = useState<SubstitutionRule[]>([]);
+  const { TODAY_DATE } = useApp();
+
+  /** The recurrence as set in the form, with the exceptions being edited. */
+  const formSchedule = (): RecurrentTask => ({
+    id: task?.id ?? '',
+    teamId: null,
+    date,
+    startHour,
+    duration,
+    isRecurrent: true,
+    recurrenceType,
+    recurrenceWeekdays: recurrenceType === 'semanal' ? recurrenceWeekdays : undefined,
+    limiteDate: limiteDate || undefined,
+    exceptions: {
+      exclusions: localExceptions.map((d) => ({ id: d, date: d })),
+      substitutions: localSubstitutions,
+    },
+  });
 
   // Keep calendars in sync with the current task date ("mês da tela")
   useEffect(() => {
@@ -199,6 +225,35 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     } else {
       setLocalExceptions((prev) => [...prev, dateToToggle].sort());
       setErrorMsg(null);
+    }
+  };
+
+  /** Adds or removes a substitution (its task is made on save, from the recurrence's options). */
+  const toggleSubstitution = (dateStr: string) => {
+    if (localSubstitutions.some((s) => s.date === dateStr)) {
+      setLocalSubstitutions((prev) => prev.filter((s) => s.date !== dateStr));
+      setErrorMsg(null);
+      return;
+    }
+    if (dateStr < TODAY_DATE) {
+      setErrorMsg(`Não é possível adicionar uma tarefa no dia ${formatFriendlyDate(dateStr)}, que já passou.`);
+      return;
+    }
+    setLocalSubstitutions((prev) =>
+      [...prev, { id: 'sub-' + Math.random().toString(36).substr(2, 9), taskId: '', date: dateStr }].sort((a, b) =>
+        a.date.localeCompare(b.date)
+      )
+    );
+    setErrorMsg(null);
+  };
+
+  const toggleExceptionDay = (dateStr: string) => {
+    if (!dateStr) return;
+    // An occurrence, substituted or not (shown as a normal day), toggles its exclusion.
+    if (isRecurrenceOccurrence(formSchedule(), dateStr)) {
+      toggleDateInExceptions(dateStr);
+    } else {
+      toggleSubstitution(dateStr);
     }
   };
 
@@ -342,13 +397,12 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
-    if (isRecurrent && limiteDate) {
-      const afterLimit = localSubstitutions.find((sub) => sub.date > limiteDate);
-      if (afterLimit) {
-        setErrorMsg(`A substituição do dia ${formatFriendlyDate(afterLimit.date)} é posterior à data limite ${formatFriendlyDate(limiteDate)}. Exclua a tarefa de substituição desse dia no calendário ou ajuste a data limite.`);
-        return;
-      }
-    }
+    // Recurrence and substitutions are independent: changing the schedule keeps every
+    // substitution (on an occurrence it takes its place; elsewhere it is an additional day).
+    const schedule = formSchedule();
+    // An exclusion left on a date that is no longer an occurrence (e.g. its weekday was
+    // removed) cancels nothing and can't be clicked anymore: it is dropped.
+    const exclusionDates = isRecurrent ? localExceptions.filter((d) => isRecurrenceOccurrence(schedule, d)) : [];
 
     const assignedTeamId = teamId === 'unassigned' ? null : teamId;
     const assignedClientId = clientId === 'none' ? null : clientId;
@@ -369,14 +423,15 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         limiteDate: limiteDate || undefined,
         validUntil: limiteDate || undefined,
         exceptions: {
-          substitutions: localSubstitutions,
-          exclusions: localExceptions.map(d => ({
+          // Copies: saving fills in each rule's taskId.
+          substitutions: localSubstitutions.map((sub) => ({ ...sub })),
+          exclusions: exclusionDates.map(d => ({
             id: 'exc-' + Math.random().toString(36).substr(2, 9),
             date: d
           }))
         }
       }),
-    }, isRecurrent ? localExceptions : []);
+    }, exclusionDates);
 
     if (success) {
       onClose();
@@ -460,6 +515,10 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         handleDownloadZip,
         addDateToExceptions,
         toggleDateInExceptions,
+        toggleExceptionDay,
+        additionalDays: localSubstitutions
+          .map((sub) => sub.date)
+          .filter((d) => !isRecurrenceOccurrence(formSchedule(), d)),
         getShortFriendly,
         handleSubmit,
         handleNextStep,

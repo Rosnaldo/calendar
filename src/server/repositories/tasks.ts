@@ -6,6 +6,7 @@ import { taskEmployees, tasks } from '../../db/schema';
 import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { dateFilters, employeeOut, hasFields, uniqueIds, type DateRange, type EmployeeRow } from './shared';
+import { assertAttachedTask } from '../recurrenceExceptions';
 
 const taskWith = { taskEmployees: { with: { employee: true } } } as const;
 
@@ -41,6 +42,7 @@ export const taskRepo = {
       if (ids.length) {
         await tx.insert(taskEmployees).values(ids.map((employeeId) => ({ taskId: row.id, employeeId })));
       }
+      await assertAttachedTask(tx, row.id);
       return row.id;
     });
     return taskRepo.get(id);
@@ -59,6 +61,7 @@ export const taskRepo = {
           await tx.insert(taskEmployees).values(ids.map((employeeId) => ({ taskId: id, employeeId })));
         }
       }
+      await assertAttachedTask(tx, id);
     });
     return taskRepo.get(id);
   },

@@ -259,7 +259,7 @@ export default function SingleTaskModal({
               <div>
                 <p className="font-bold font-sans">Tarefa de Substituição</p>
                 <p className="text-amber-700 mt-0.5 font-sans font-medium">
-                  Aviso: Esta é uma tarefa de substituição que substitui um dia específico de uma regra de recorrência. Alterações feitas aqui serão salvas apenas para este dia.
+                  Aviso: Esta é uma tarefa de substituição de uma regra de recorrência, com opções próprias para este dia (no lugar da ocorrência, se houver uma). Alterações feitas aqui serão salvas apenas para este dia.
                 </p>
               </div>
             </div>
@@ -376,7 +376,7 @@ export default function SingleTaskModal({
               <DatePicker
                 fullWidth
                 value={date}
-                // A substitution replaces its recurrence on that occurrence's own date.
+                // A substitution task stays on the date of its rule.
                 disabled={readOnly || !!task?.isSubstitutionTask}
                 isDateSelectable={(dateStr) => dateStr >= TODAY_DATE}
                 onChange={(val) => {

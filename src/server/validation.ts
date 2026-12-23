@@ -137,29 +137,24 @@ const recurrentTaskFields = z.object({
     .nullish(),
   employees: employeeRefs.optional(),
 });
-/** Substitution dates must not fall after the recurrence's limit date. */
-const substitutionsWithinLimit = (t: {
-  limiteDate?: string | null;
-  validUntil?: string | null;
-  exceptions?: { substitutions?: { date: string }[] } | null;
-}) => {
-  const limit = t.limiteDate ?? t.validUntil;
-  if (!limit) return true;
-  return (t.exceptions?.substitutions ?? []).every((s) => s.date <= limit);
+/** One substitution per day. Their dates are free of the schedule (see SubstitutionRule). */
+const oneSubstitutionPerDay = (t: { exceptions?: { substitutions?: { date: string }[] } | null }) => {
+  const dates = (t.exceptions?.substitutions ?? []).map((s) => s.date);
+  return new Set(dates).size === dates.length;
 };
-const substitutionsWithinLimitMsg = {
-  message: 'A data da substituição não pode ser posterior à data limite',
+const oneSubstitutionPerDayMsg = {
+  message: 'Só pode haver uma substituição por dia',
   path: ['exceptions', 'substitutions'],
 };
 
 export const recurrentTaskCreate = recurrentTaskFields
   .refine(endsBeforeMidnight, endsBeforeMidnightMsg)
-  .refine(substitutionsWithinLimit, substitutionsWithinLimitMsg);
+  .refine(oneSubstitutionPerDay, oneSubstitutionPerDayMsg);
 export const recurrentTaskUpdate = recurrentTaskFields
   .omit({ id: true })
   .partial()
   .refine(endsBeforeMidnight, endsBeforeMidnightMsg)
-  .refine(substitutionsWithinLimit, substitutionsWithinLimitMsg);
+  .refine(oneSubstitutionPerDay, oneSubstitutionPerDayMsg);
 
 // ---- Task history ------------------------------------------------------------
 const { clientId: _clientId, ...historyBase } = taskBase;

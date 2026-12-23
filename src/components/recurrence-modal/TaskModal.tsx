@@ -6,6 +6,7 @@ import StepOpcoesFixas from './StepOpcoesFixas';
 import StepDataRecorrencia from './StepDataRecorrencia';
 import StepExcecoes from './StepExcecoes';
 import StepConfirmar from './StepConfirmar';
+import { useDragScroll } from '../../hooks/useDragScroll';
 
 function RecurrentRulesModalContent() {
   const {
@@ -28,6 +29,11 @@ function RecurrentRulesModalContent() {
     handleNextStep,
     handleSubmit,
   } = useRecurrence();
+
+  // Drag to scroll (mouse and touch) for the body on the Confirmar step
+  const isConfirmStep = currentStep === (isRecurrent ? 4 : 3);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const { isDragging: isDraggingBody, handlers: bodyDragHandlers } = useDragScroll(bodyRef);
 
   // Drag to scroll for stepper
   const stepperRef = React.useRef<HTMLDivElement>(null);
@@ -98,7 +104,14 @@ function RecurrentRulesModalContent() {
         </div>
 
         {/* Form Body */}
-        <div className="p-6 flex-1 overflow-y-auto no-scrollbar space-y-4">
+        <div
+          id="task-modal-body"
+          ref={bodyRef}
+          {...(isConfirmStep ? bodyDragHandlers : {})}
+          className={`p-6 flex-1 overflow-y-auto no-scrollbar space-y-4 ${
+            isConfirmStep ? `touch-none select-none ${isDraggingBody ? 'cursor-grabbing' : 'cursor-grab'}` : ''
+          }`}
+        >
           
           {/* Step Indicator */}
           <div 
@@ -279,7 +292,7 @@ function RecurrentRulesModalContent() {
             <StepExcecoes />
           )}
 
-          {currentStep === (isRecurrent ? 4 : 3) && (
+          {isConfirmStep && (
             <StepConfirmar />
           )}
         </div>

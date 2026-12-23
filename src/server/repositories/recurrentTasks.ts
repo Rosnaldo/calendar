@@ -6,6 +6,7 @@ import { recurrentTaskEmployees, recurrentTasks } from '../../db/schema';
 import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { employeeOut, hasFields, uniqueIds, type DateRange, type EmployeeRow } from './shared';
+import { assertRecurrentExceptions } from '../recurrenceExceptions';
 
 const recurrentWith = { recurrentTaskEmployees: { with: { employee: true } } } as const;
 
@@ -47,6 +48,7 @@ export const recurrentTaskRepo = {
           .insert(recurrentTaskEmployees)
           .values(ids.map((employeeId) => ({ recurrentTaskId: row.id, employeeId })));
       }
+      await assertRecurrentExceptions(tx, row.id);
       return row.id;
     });
     return recurrentTaskRepo.get(id);
@@ -67,6 +69,8 @@ export const recurrentTaskRepo = {
             .values(ids.map((employeeId) => ({ recurrentTaskId: id, employeeId })));
         }
       }
+      // Checked on the stored row, so a partial update (e.g. new weekdays) is covered too.
+      await assertRecurrentExceptions(tx, id);
     });
     return recurrentTaskRepo.get(id);
   },

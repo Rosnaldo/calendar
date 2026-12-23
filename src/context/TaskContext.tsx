@@ -2,8 +2,46 @@ import React, { createContext, useContext } from 'react';
 import { useApp } from './AppContext';
 import { useTaskModal } from './TaskModalContext';
 import { AnyTask, Employee, ExclusionRule, RecurrentTask, Task } from '../types';
-import { checkOverlaps, formatFriendlyDate, formatHour, isTaskOnDate } from '../utils';
+import { checkOverlaps, formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate } from '../utils';
 import { pushToast, resolveTaskName, resolveTeamMembersForDate, ToastMessage } from './appHelpers';
+
+/**
+ * Keeps the substitution tasks of `r` in step with its substitution rules: one task per rule.
+ * Tasks whose rule is gone are removed; missing ones are created with the recurrence's team,
+ * hours, client and notes. Existing ones keep their own options: recurrence and substitutions
+ * are independent. Each rule gets its task's id.
+ */
+export function syncSubstitutionTasks(list: AnyTask[], r: RecurrentTask): AnyTask[] {
+  const rules = r.exceptions?.substitutions ?? [];
+  const dates = new Set(rules.map((s) => s.date));
+  const isOwn = (t: AnyTask) => !!t.isSubstitutionTask && t.recurrentTaskId === r.id;
+
+  const result = list.filter((t) => !(isOwn(t) && !dates.has(t.originalDate!)));
+  for (const rule of rules) {
+    const existing = result.find((t) => isOwn(t) && t.originalDate === rule.date);
+    if (existing) {
+      rule.taskId = existing.id;
+      continue;
+    }
+    const id = `substitution-${r.id}-${rule.date}-${Math.random().toString(36).substr(2, 5)}`;
+    rule.taskId = id;
+    result.push({
+      id,
+      teamId: r.teamId,
+      date: rule.date,
+      startHour: r.startHour,
+      duration: r.duration,
+      clientId: r.clientId,
+      clientNotes: r.clientNotes,
+      isSubstitutionTask: true,
+      recurrentTaskId: r.id,
+      originalDate: rule.date,
+      isRecurrent: false,
+      employees: [], // the whole team of the day
+    } as Task);
+  }
+  return result;
+}
 
 export interface TaskContextType {
   tasks: AnyTask[];
@@ -69,6 +107,12 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       (taskData.id === taskData.recurrentTaskId || !tasks.some(t => t.id === taskData.id))
     );
     const isEditing = !!taskData.id && !isNewSubstitution;
+
+    // A substitution belongs to an existing recurrence (on any day: see SubstitutionRule).
+    if (isNewSubstitution && !tasks.some((t) => t.id === taskData.recurrentTaskId && (t as RecurrentTask).isRecurrent)) {
+      addToast('error', 'Substituição Inválida', 'A tarefa recorrente desta substituição não foi encontrada.');
+      return false;
+    }
     
     let finalTaskId = isNewSubstitution 
       ? (taskData.id && taskData.id.startsWith('substitution-')
@@ -247,71 +291,20 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           });
         }
 
-        // Map existing tasks, update edited task, update any existing replacement tasks
-        const isRecur = (savedTask as RecurrentTask).isRecurrent;
-        const activeOriginalDates = isRecur ? ((savedTask as RecurrentTask).exceptions?.substitutions?.map(s => s.date) || []) : [];
-        
-        // Remove obsolete replacement tasks for this recurrent task (whose original dates are no longer in activeOriginalDates)
-        const filteredPrev = prev.filter(t => 
-          !(t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && !activeOriginalDates.includes(t.originalDate!))
-        );
-
-        const updatedWithReplace = filteredPrev.map((t) => {
-          if (t.id === taskData.id) {
-            return savedTask;
-          }
-          if (t.isSubstitutionTask && t.recurrentTaskId === savedTask.id) {
-            const sub = (savedTask as RecurrentTask).exceptions?.substitutions?.find(s => s.date === t.originalDate);
-            if (sub) {
-              return {
-                ...t,
-                teamId: savedTask.teamId,
-                date: sub.date,
-                startHour: savedTask.startHour,
-                duration: savedTask.duration,
-                clientId: savedTask.clientId,
-                clientNotes: savedTask.clientNotes,
-                // Employees chosen for this day only hold for the same team and date.
-                employees: t.teamId === savedTask.teamId && t.date === sub.date ? t.employees : [],
-              } as Task;
-            }
-          }
-          return t;
-        });
-
-        const finalTasks = [...updatedWithReplace];
-        
-        if (isRecur) {
-          const subs = (savedTask as RecurrentTask).exceptions?.substitutions || [];
-          subs.forEach((sub) => {
-            const exists = finalTasks.some(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.date);
-            if (!exists) {
-              const newSubId = `substitution-${savedTask.id}-${sub.date}-${Math.random().toString(36).substr(2, 5)}`;
-              sub.taskId = newSubId;
-              finalTasks.push({
-                id: newSubId,
-                teamId: savedTask.teamId,
-                date: sub.date,
-                startHour: savedTask.startHour,
-                duration: savedTask.duration,
-                clientId: savedTask.clientId,
-                clientNotes: savedTask.clientNotes,
-                isSubstitutionTask: true,
-                recurrentTaskId: savedTask.id,
-                originalDate: sub.date,
-                isRecurrent: false,
-                employees: [], // the whole team of the day
-              } as Task);
-            } else {
-              const existingTask = finalTasks.find(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.date);
-              if (existingTask) {
-                sub.taskId = existingTask.id;
-              }
-            }
-          });
+        // Editing a recurrence saves it under a new id: its substitution tasks move along
+        // with it, instead of being left without their recurrence.
+        if (isSplitting) {
+          prev = prev.map((t) =>
+            t.isSubstitutionTask && t.recurrentTaskId === oldTaskId
+              ? { ...t, recurrentTaskId: savedTask.id }
+              : t
+          );
         }
 
-        return finalTasks;
+        const updated = prev.map((t) => (t.id === taskData.id ? savedTask : t));
+        return (savedTask as RecurrentTask).isRecurrent
+          ? syncSubstitutionTasks(updated, savedTask as unknown as RecurrentTask)
+          : updated;
       });
       addToast('success', 'Tarefa Atualizada', `"${getTaskName(savedTask)}" atualizada com sucesso.`);
     } else {
@@ -342,34 +335,9 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         }
 
         const nextTasks = [...finalTasks, savedTask];
-        const isRecur = (savedTask as RecurrentTask).isRecurrent;
-        if (isRecur) {
-          const subs = (savedTask as RecurrentTask).exceptions?.substitutions || [];
-          subs.forEach((sub) => {
-            const exists = nextTasks.find(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.date);
-            if (exists) {
-              sub.taskId = exists.id;
-            } else {
-              const newSubId = `substitution-${savedTask.id}-${sub.date}-${Math.random().toString(36).substr(2, 5)}`;
-              sub.taskId = newSubId;
-              nextTasks.push({
-                id: newSubId,
-                teamId: savedTask.teamId,
-                date: sub.date,
-                startHour: savedTask.startHour,
-                duration: savedTask.duration,
-                clientId: savedTask.clientId,
-                clientNotes: savedTask.clientNotes,
-                isSubstitutionTask: true,
-                recurrentTaskId: savedTask.id,
-                originalDate: sub.date,
-                isRecurrent: false,
-                employees: [], // the whole team of the day
-              } as Task);
-            }
-          });
-        }
-        return nextTasks;
+        return (savedTask as RecurrentTask).isRecurrent
+          ? syncSubstitutionTasks(nextTasks, savedTask as unknown as RecurrentTask)
+          : nextTasks;
       });
       if (isNewSubstitution) {
         addToast('success', 'Tarefa Reagendada', `Apenas esta ocorrência de "${getTaskName(savedTask)}" foi atualizada.`);
@@ -423,6 +391,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (onlyThisDate) {
+      // An exclusion can only cancel a date on which the recurrence occurs.
+      if (!(taskToDelete as RecurrentTask).isRecurrent || !isRecurrenceOccurrence(taskToDelete as RecurrentTask, onlyThisDate)) {
+        addToast('error', 'Exclusão Inválida', `Não há ocorrência da recorrência no dia ${formatFriendlyDate(onlyThisDate)} para excluir.`);
+        return;
+      }
       const newException: any = {
         id: 'exc-' + Math.random().toString(36).substr(2, 9),
         recurrentTaskId: id,
@@ -431,7 +404,9 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       setExceptRecurrentTasks((prev) => [...prev, newException]);
       addToast('info', 'Ocorrência Excluída', `A ocorrência de "${getTaskName(taskToDelete)}" em ${formatFriendlyDate(onlyThisDate)} foi excluída da repetição.`);
     } else {
-      setTasks((prev) => prev.filter((t) => t.id !== id && !(t.isSubstitutionTask && t.recurrentTaskId === id)));
+      setTasks((prev) =>
+        prev.filter((t) => t.id !== id && !(t.isSubstitutionTask && t.recurrentTaskId === id))
+      );
       setExceptRecurrentTasks((prev) => (prev as any[]).filter((exc) => exc.recurrentTaskId !== id));
       addToast('info', 'Tarefa Removida', `"${getTaskName(taskToDelete)}" foi excluída permanentemente.`);
     }

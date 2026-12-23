@@ -39,6 +39,7 @@ export default function InlineCalendar(props: InlineCalendarProps) {
     recurrenceWeekdays,
     limiteDate,
     localExceptions = [],
+    localSubstitutions = [],
   } = useRecurrence();
   const { TODAY_DATE } = useApp();
 
@@ -62,6 +63,7 @@ export default function InlineCalendar(props: InlineCalendarProps) {
       {...props}
       task={mockTask}
       exclusions={localExceptions}
+      substitutions={localSubstitutions.map((sub) => sub.date)}
       todayStr={TODAY_DATE}
       readOnly={readOnly}
     />
@@ -73,6 +75,11 @@ interface CalendarGridProps extends InlineCalendarProps {
   task: AnyTask;
   /** Cancelled dates (YYYY-MM-DD). */
   exclusions?: string[];
+  /**
+   * Substituted dates (YYYY-MM-DD). On an occurrence they show as a normal day (the
+   * substitution only changes its options); elsewhere, as an additional day.
+   */
+  substitutions?: string[];
   todayStr?: string;
   readOnly?: boolean;
   id?: string;
@@ -87,6 +94,7 @@ export function CalendarGrid({
   onDayClick,
   task,
   exclusions = [],
+  substitutions = [],
   todayStr: today,
   readOnly = false,
   id,
@@ -222,15 +230,30 @@ export function CalendarGrid({
 
           const isActive = isTaskOnDate(mockTask, dateStr);
           const isExceptionCancelled = localExceptions.includes(dateStr);
+          // An occurrence of the schedule alone, whatever its exceptions.
+          const isOccurrence = isTaskOnDate({ ...mockTask, exceptions: { exclusions: [], substitutions: [] } } as unknown as Task, dateStr);
+          // A substitution outside the occurrences: an additional day.
+          const isAddition = substitutions.includes(dateStr) && !isOccurrence;
 
           let dayStyle = "text-slate-700 border-slate-50 hover:bg-slate-100 hover:border-slate-200 hover:text-slate-900 cursor-pointer";
           let titleText = `${item.day}/${targetMonth + 1}/${targetYear}`;
           let isSelectable = true;
 
           if (mode === 'exclusion') {
-            const isBaseSelectable = isTaskOnDate({ ...mockTask, exceptions: { exclusions: [], substitutions: [] } } as unknown as Task, dateStr);
+            const isBaseSelectable = isOccurrence;
             isSelectable = isBaseSelectable;
-            if (!isBaseSelectable) {
+            if (isAddition) {
+              isSelectable = true;
+              dayStyle = "bg-sky-500 text-white font-extrabold border-sky-500 cursor-pointer hover:bg-sky-600 hover:border-sky-600";
+              titleText += " - Tarefa adicional (Clique para remover)";
+            } else if (!isBaseSelectable && dateStr >= todayStr) {
+              // Out of the occurrences: a click adds an additional task on that day.
+              isSelectable = true;
+              dayStyle = item.isCurrentMonth
+                ? "text-slate-400 border-dashed border-slate-200 font-normal cursor-pointer hover:bg-sky-50 hover:border-sky-300 hover:text-sky-700"
+                : "text-slate-300 border-dashed border-slate-100 font-normal cursor-pointer hover:bg-sky-50 hover:border-sky-300 hover:text-sky-700";
+              titleText += " - Fora da recorrência (Clique para adicionar uma tarefa)";
+            } else if (!isBaseSelectable) {
               dayStyle = item.isCurrentMonth ? "text-slate-400 border-transparent cursor-not-allowed opacity-40 font-normal" : "text-slate-300 border-transparent cursor-not-allowed opacity-40 font-normal";
               titleText += " - Fora da recorrência (Não clicável)";
             } else if (isExceptionCancelled) {
@@ -248,11 +271,13 @@ export function CalendarGrid({
               dayStyle = isRecurrent
                 ? "bg-slate-800 text-white font-extrabold border-slate-800 cursor-default"
                 : "bg-blue-600 text-white font-extrabold border-blue-600 cursor-default";
+            } else if (isAddition) {
+              dayStyle = "bg-sky-500 text-white font-extrabold border-sky-500 cursor-default";
             } else if (isExceptionCancelled) {
               dayStyle = "bg-rose-50/50 text-rose-600 line-through border-rose-300/60 font-bold cursor-default";
             }
 
-            titleText += `${isActive ? ' - Serviço Agendado' : ''}${isExceptionCancelled ? ' - Cancelamento Exceção' : ''}`;
+            titleText += `${isActive ? ' - Serviço Agendado' : ''}${isAddition && !isActive ? ' - Tarefa Adicional' : ''}${isExceptionCancelled ? ' - Cancelamento Exceção' : ''}`;
           }
 
           const isToday = todayStr === dateStr;
@@ -272,7 +297,7 @@ export function CalendarGrid({
             >
               <span className="text-[11px] leading-none z-10">{item.day}</span>
               {isToday && (
-                <TodayTag isSelected={isActive} className="z-10" />
+                <TodayTag isSelected={isActive || isAddition} className="z-10" />
               )}
             </button>
           );

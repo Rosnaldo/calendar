@@ -21,6 +21,7 @@ const StepConfirmar: React.FC = () => {
     duration,
     isRecurrent,
     localExceptions,
+    additionalDays,
   } = useRecurrence();
 
   return (
@@ -81,8 +82,14 @@ const StepConfirmar: React.FC = () => {
           </div>
           {localExceptions.length > 0 && (
             <div className="flex items-center gap-1">
-              <div className="w-2.5 h-2.5 rounded-full border border-orange-300 bg-transparent" />
+              <div className="w-2.5 h-2.5 rounded-full bg-rose-500 border border-rose-600" />
               <span className="text-slate-500">Cancelado</span>
+            </div>
+          )}
+          {additionalDays.length > 0 && (
+            <div className="flex items-center gap-1">
+              <div className="w-2.5 h-2.5 rounded-full bg-sky-500 border border-sky-600" />
+              <span className="text-slate-500">Adicional</span>
             </div>
           )}
         </div>

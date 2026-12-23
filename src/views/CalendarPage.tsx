@@ -25,6 +25,7 @@ import {
   formatFriendlyDate,
   COLOR_CLASSES,
   getTaskColor,
+  isRecurrenceOccurrence,
 } from '../utils';
 import { clientOfTask } from '../lib/clientSnapshot';
 import { Task, TeamDayEmployees, Employee, RecurrentTask, AnyTask } from '../types';
@@ -181,6 +182,11 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   // the occurrences of the card's recurrence (of its parent, for a substitution).
   const previewTask: AnyTask = parentRecurrentTask ?? task;
   const previewExclusions = ((previewTask as RecurrentTask).exceptions?.exclusions ?? []).map((e) => e.date);
+  const previewSubstitutions = ((previewTask as RecurrentTask).exceptions?.substitutions ?? []).map((s) => s.date);
+  // Substitutions outside the occurrences are additional days (on one, it is a normal day).
+  const previewAdditionalDays = (previewTask as RecurrentTask).isRecurrent
+    ? previewSubstitutions.filter((d) => !isRecurrenceOccurrence(previewTask as RecurrentTask, d))
+    : [];
   const [previewYear, setPreviewYear] = React.useState(() => Number((selectedDate || task.date).slice(0, 4)));
   const [previewMonth, setPreviewMonth] = React.useState(() => Number((selectedDate || task.date).slice(5, 7)) - 1);
   const [isHovered, setIsHovered] = React.useState(false);
@@ -484,7 +490,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
       <div
         ref={tooltipScrollRef}
         {...tooltipDragHandlers}
-        className={`tooltip-scroll-container max-h-80 overflow-y-auto overscroll-y-contain pr-1.5 scrollbar-thin scrollbar-thumb-slate-200 touch-none select-none ${
+        className={`tooltip-scroll-container max-h-96 overflow-y-auto overscroll-y-contain pr-1.5 scrollbar-thin scrollbar-thumb-slate-200 touch-none select-none ${
           isDraggingTooltip ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
@@ -510,6 +516,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
               mode="preview"
               task={previewTask}
               exclusions={previewExclusions}
+              substitutions={previewSubstitutions}
               todayStr={TODAY_DATE}
             />
             {(previewTask as RecurrentTask).isRecurrent && (
@@ -520,8 +527,14 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
                 </div>
                 {previewExclusions.length > 0 && (
                   <div className="flex items-center gap-1">
-                    <div className="w-2.5 h-2.5 rounded-full border border-orange-300 bg-transparent" />
+                    <div className="w-2.5 h-2.5 rounded-full bg-rose-500 border border-rose-600" />
                     <span className="text-slate-500">Cancelado</span>
+                  </div>
+                )}
+                {previewAdditionalDays.length > 0 && (
+                  <div className="flex items-center gap-1">
+                    <div className="w-2.5 h-2.5 rounded-full bg-sky-500 border border-sky-600" />
+                    <span className="text-slate-500">Adicional</span>
                   </div>
                 )}
               </div>

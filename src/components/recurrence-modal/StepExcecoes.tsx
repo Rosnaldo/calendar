@@ -10,7 +10,7 @@ const StepExcecoes: React.FC = () => {
     exclusaoMonth,
     setExclusaoMonth,
   } = useRecurrenceModal();
-  const { toggleDateInExceptions } = useRecurrence();
+  const { toggleExceptionDay } = useRecurrence();
   return (
     <div id="step-excecoes-container" className="space-y-4 animate-in fade-in duration-200 pb-32">
       {/* EXCLUSÃO (CANCELAMENTO): substitutions are made only from "edit this occurrence" on the calendar */}
@@ -32,7 +32,7 @@ const StepExcecoes: React.FC = () => {
               });
             }}
             mode="exclusion"
-            onDayClick={toggleDateInExceptions}
+            onDayClick={toggleExceptionDay}
           />
 
           {/* Legenda de Exclusão */}
@@ -42,8 +42,12 @@ const StepExcecoes: React.FC = () => {
               <span className="text-slate-500">Agendado</span>
             </div>
             <div className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full border border-rose-300 bg-rose-50" />
+              <div className="w-2 h-2 rounded-full bg-rose-500 border border-rose-600" />
               <span className="text-slate-500">Cancelado</span>
+            </div>
+            <div id="legend-addition" className="flex items-center gap-1">
+              <div className="w-2 h-2 rounded-full bg-sky-500 border border-sky-600" />
+              <span className="text-slate-500">Adicional</span>
             </div>
           </div>
         </div>

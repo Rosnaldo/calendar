@@ -56,7 +56,7 @@ export interface Task {
   clientNotes?: string;
   isSubstitutionTask?: boolean;
   recurrentTaskId?: string;
-  originalDate?: string;
+  originalDate?: string; // substitution tasks: the date of their rule
   isRecurrent?: boolean;
   employees: Employee[];
 }
@@ -71,10 +71,16 @@ export interface TaskHistory extends Omit<Task, 'clientId'> {
   recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
 }
 
+/**
+ * A day of a recurrent task served by its own substitution task (`taskId`), with its own
+ * hours, team, client and notes. Independent of the recurrence's schedule: on a day the
+ * recurrence occurs on, the substitution task takes that occurrence's place; on any other day,
+ * it is an additional day of the recurrence.
+ */
 export interface SubstitutionRule {
   id: string;
   taskId?: string;
-  date: string; // format YYYY-MM-DD: an existing occurrence of the recurrent task, replaced by its substitution task on that same day
+  date: string; // format YYYY-MM-DD
 }
 
 export interface RecurrentTask extends Omit<Task, 'employees'> {

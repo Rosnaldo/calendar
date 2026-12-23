@@ -7,8 +7,8 @@ export function getTaskEmployees(t: AnyTask): Employee[] | undefined {
 }
 
 // Check if a task is scheduled on a specific date, supporting recurrence.
-// `exceptions` are exclusions tagged with their recurrentTaskId. An exclusion of a
-// recurrent task also hides that day's substitution task: exclusion overrides substitution.
+// `exceptions` are exclusions tagged with their recurrentTaskId. An exclusion of a recurrent
+// task also hides that day's substitution task: exclusion overrides substitution.
 export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionRule[] = []): boolean {
   const recurrentId = t.isSubstitutionTask ? t.recurrentTaskId : t.id;
   if (exceptions.some((exc) => (exc as any).recurrentTaskId === recurrentId && exc.date === dateStr)) {
@@ -71,6 +71,20 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
   }
   
   return false;
+}
+
+/**
+ * Whether the recurrence's own schedule (start, frequency, weekdays, end date) falls on
+ * `dateStr`, ignoring its exclusions and substitutions. Exclusions can only be on such a
+ * date; a substitution on one takes that occurrence's place, elsewhere it is an additional day.
+ */
+export function isRecurrenceOccurrence(r: RecurrentTask, dateStr: string): boolean {
+  return isTaskOnDate({ ...r, isRecurrent: true, exceptions: undefined }, dateStr);
+}
+
+/** Dates of the recurrence's exclusions that are not occurrences of it. */
+export function exclusionsOffSchedule(r: RecurrentTask): string[] {
+  return (r.exceptions?.exclusions ?? []).map((e) => e.date).filter((d) => !isRecurrenceOccurrence(r, d));
 }
 
 // Convert decimal hour (e.g. 8.5) to "08:30" format

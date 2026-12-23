@@ -189,4 +189,156 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
     expect(modal.modalEditTask.id).toBe(substitutionId);
     expect(modal.modalEditTask.startHour).toBe(15.0);
   });
+
+  it('cria uma substituição num dia sem ocorrência da recorrência, como um dia adicional', () => {
+    let task: any;
+    function TestComponent() {
+      task = useTask();
+      return null;
+    }
+    render(
+      <AppProvider>
+        <TaskModalProvider>
+          <TaskProvider>
+            <TestComponent />
+          </TaskProvider>
+        </TaskModalProvider>
+      </AppProvider>
+    );
+
+    const id = `substitution-${recurrentTaskId}-2026-07-18-abcde`;
+    let result = false;
+    act(() => {
+      result = task.handleSaveTask({
+        id,
+        recurrentTaskId,
+        isRecurrent: false,
+        isSubstitutionTask: true,
+        originalDate: '2026-07-18', // a Saturday: the recurrence is on Fridays
+        date: '2026-07-18',
+        teamId: 'team-1',
+        startHour: 15.0,
+        duration: 1.0,
+        clientId: 'client-1',
+        clientNotes: '',
+      });
+    });
+
+    expect(result).toBe(true);
+    expect(useTaskStore.getState().tasks.map((t) => t.id)).toEqual([id]);
+    const parent = useTaskStore.getState().recurrentTasks.find((t) => t.id === recurrentTaskId);
+    expect(parent?.exceptions?.substitutions).toEqual([expect.objectContaining({ date: '2026-07-18', taskId: id })]);
+  });
+
+  it('não exclui uma ocorrência num dia sem ocorrência da recorrência', () => {
+    let task: any;
+    function TestComponent() {
+      task = useTask();
+      return null;
+    }
+    render(
+      <AppProvider>
+        <TaskModalProvider>
+          <TaskProvider>
+            <TestComponent />
+          </TaskProvider>
+        </TaskModalProvider>
+      </AppProvider>
+    );
+
+    act(() => task.handleDeleteTask(recurrentTaskId, '2026-07-18')); // a Saturday
+    let parent = useTaskStore.getState().recurrentTasks.find((t) => t.id === recurrentTaskId);
+    expect(parent?.exceptions?.exclusions ?? []).toEqual([]);
+
+    act(() => task.handleDeleteTask(recurrentTaskId, '2026-07-24')); // a Friday
+    parent = useTaskStore.getState().recurrentTasks.find((t) => t.id === recurrentTaskId);
+    expect(parent?.exceptions?.exclusions?.map((e) => e.date)).toEqual(['2026-07-24']);
+  });
+
+  describe('regras de substituição criadas pela recorrência', () => {
+    const renderTask = () => {
+      let task: any;
+      function TestComponent() {
+        task = useTask();
+        return null;
+      }
+      render(
+        <AppProvider>
+          <TaskModalProvider>
+            <TaskProvider>
+              <TestComponent />
+            </TaskProvider>
+          </TaskModalProvider>
+        </AppProvider>
+      );
+      return () => task;
+    };
+    const parentOf = () => useTaskStore.getState().recurrentTasks[0];
+    const substitutionTasks = () => useTaskStore.getState().tasks.filter((t) => t.isSubstitutionTask);
+    const saveWith = (task: any, dates: string[], changes: Partial<RecurrentTask> = {}) => {
+      const parent = parentOf();
+      act(() => {
+        task().handleSaveTask({
+          ...parent,
+          ...changes,
+          exceptions: {
+            ...parent.exceptions,
+            substitutions: dates.map((date, i) => {
+              const existing = parent.exceptions?.substitutions?.find((s) => s.date === date);
+              return existing ?? { id: `sub-${i}`, taskId: '', date };
+            }),
+          },
+        });
+      });
+    };
+
+    it('uma regra num dia fora das ocorrências cria uma tarefa de substituição ligada à recorrência', () => {
+      const task = renderTask();
+      saveWith(task, ['2026-07-21']); // a Tuesday: the recurrence is on Fridays
+
+      const parent = parentOf();
+      const [substitution] = substitutionTasks();
+      expect(substitution).toEqual(
+        expect.objectContaining({
+          isSubstitutionTask: true,
+          recurrentTaskId: parent.id,
+          date: '2026-07-21',
+          originalDate: '2026-07-21',
+          startHour: parent.startHour,
+          duration: parent.duration,
+          teamId: parent.teamId,
+        })
+      );
+      expect(parent.exceptions?.substitutions).toEqual([expect.objectContaining({ date: '2026-07-21', taskId: substitution.id })]);
+    });
+
+    it('editar a recorrência mantém as tarefas ligadas a ela sem sobrescrever as suas opções, e remover a regra remove a tarefa', () => {
+      const task = renderTask();
+      saveWith(task, ['2026-07-21', '2026-07-22']);
+      expect(substitutionTasks()).toHaveLength(2);
+
+      // Another save (which gives the recurrence a new id) keeps them, pointing at it, with their own options
+      saveWith(task, ['2026-07-21'], { startHour: 9 });
+      const parent = parentOf();
+      expect(parent.startHour).toBe(9);
+      expect(substitutionTasks().map((t) => [t.date, t.recurrentTaskId, t.startHour])).toEqual([['2026-07-21', parent.id, 14.5]]);
+    });
+
+    it('excluir a tarefa de substituição remove a regra da recorrência', () => {
+      const task = renderTask();
+      saveWith(task, ['2026-07-21']);
+      const [substitution] = substitutionTasks();
+
+      act(() => task().handleDeleteTask(substitution.id));
+      expect(substitutionTasks()).toEqual([]);
+      expect(parentOf().exceptions?.substitutions).toEqual([]);
+    });
+
+    it('excluir a recorrência remove as suas tarefas de substituição', () => {
+      const task = renderTask();
+      saveWith(task, ['2026-07-21']);
+      act(() => task().handleDeleteTask(parentOf().id));
+      expect(substitutionTasks()).toEqual([]);
+    });
+  });
 });

@@ -212,6 +212,145 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
     expect(saved.exceptions.exclusions.map((e: { date: string }) => e.date)).toEqual(['2026-07-24']);
   });
 
+  it('salva mantendo a substituição mesmo que o dia dela deixe de ser uma ocorrência da recorrência', () => {
+    const handleSave = jest.fn().mockReturnValue(true);
+    const { container } = render(
+      <RecurrentRulesModal
+        isOpen={true}
+        onClose={jest.fn()}
+        onSave={handleSave}
+        task={{
+          id: 'task-recurrent-1',
+          clientId: 'client-1',
+          teamId: 'team-1',
+          date: '2026-07-17',
+          startHour: 9.0,
+          duration: 2.0,
+          clientNotes: '',
+          isRecurrent: true as const,
+          recurrenceType: 'semanal' as const,
+          recurrenceWeekdays: [Weekday.Monday, Weekday.Friday],
+          employees: [],
+          exceptions: {
+            exclusions: [],
+            substitutions: [{ id: 'sub-1', taskId: 'substitution-task-recurrent-1-2026-07-20-abcde', date: '2026-07-20' }],
+          },
+        }}
+        teams={mockTeams}
+        clients={mockClients}
+        defaultDate="2026-07-17"
+        defaultTeamId="team-1"
+        defaultHour={9.0}
+        exceptRecurrentTasks={[]}
+      />
+    );
+
+    // Step 2: drop Mondays, the weekday of the substituted 20/07
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(container.querySelector(`#weekday-btn-${Weekday.Monday}`)!);
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('Salvar'));
+
+    expect(handleSave).toHaveBeenCalled();
+    const saved = handleSave.mock.calls[0][0];
+    expect(saved.recurrenceWeekdays).toEqual([Weekday.Friday]);
+    expect(saved.exceptions.substitutions).toEqual([expect.objectContaining({ date: '2026-07-20' })]);
+  });
+
+  it('ao salvar, descarta exclusões de dias que deixaram de ser ocorrências da recorrência', () => {
+    const handleSave = jest.fn().mockReturnValue(true);
+    const { container } = render(
+      <RecurrentRulesModal
+        isOpen={true}
+        onClose={jest.fn()}
+        onSave={handleSave}
+        task={{
+          id: 'task-recurrent-1',
+          clientId: 'client-1',
+          teamId: 'team-1',
+          date: '2026-07-17',
+          startHour: 9.0,
+          duration: 2.0,
+          clientNotes: '',
+          isRecurrent: true as const,
+          recurrenceType: 'semanal' as const,
+          recurrenceWeekdays: [Weekday.Monday, Weekday.Friday],
+          employees: [],
+          exceptions: {
+            exclusions: [{ id: 'x1', date: '2026-07-20' }, { id: 'x2', date: '2026-07-24' }],
+            substitutions: [],
+          },
+        }}
+        teams={mockTeams}
+        clients={mockClients}
+        defaultDate="2026-07-17"
+        defaultTeamId="team-1"
+        defaultHour={9.0}
+        exceptRecurrentTasks={[]}
+      />
+    );
+
+    // Step 2: drop Mondays: the exclusion of Monday 20/07 no longer cancels anything
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(container.querySelector(`#weekday-btn-${Weekday.Monday}`)!);
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('Salvar'));
+
+    expect(handleSave).toHaveBeenCalled();
+    const [saved, exclusionDates] = handleSave.mock.calls[0];
+    expect(saved.exceptions.exclusions.map((e: { date: string }) => e.date)).toEqual(['2026-07-24']);
+    expect(exclusionDates).toEqual(['2026-07-24']);
+  });
+
+  it('a seção Confirmar rola na vertical arrastando, com o mouse ou o toque; as outras seções não', async () => {
+    const { container } = render(
+      <RecurrentRulesModal
+        isOpen={true}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+        task={null}
+        teams={mockTeams}
+        clients={mockClients}
+        defaultDate="2026-07-17"
+        defaultTeamId="team-1"
+        defaultHour={9.0}
+        exceptRecurrentTasks={[]}
+      />
+    );
+    const body = container.querySelector('#task-modal-body') as HTMLElement;
+    const pointer = (type: string, clientY: number, pointerType: string) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientY, button: 0 });
+      Object.assign(ev, { pointerId: 1, pointerType });
+      return ev;
+    };
+    const drag = (pointerType: string) => {
+      body.scrollTop = 100;
+      fireEvent(body, pointer('pointerdown', 200, pointerType));
+      fireEvent(body, pointer('pointermove', 160, pointerType));
+      fireEvent(body, pointer('pointerup', 160, pointerType));
+      return body.scrollTop;
+    };
+
+    // Step 1: no drag scrolling
+    expect(body).not.toHaveClass('cursor-grab');
+    expect(drag('mouse')).toBe(100);
+
+    fireEvent.change(container.querySelector('#client-select')!, { target: { value: 'client-1' } });
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    expect(container.querySelector('#step-confirmar-container')).toBeInTheDocument();
+
+    expect(body).toHaveClass('cursor-grab', 'touch-none');
+    expect(drag('mouse')).toBe(140);
+    expect(drag('touch')).toBe(140);
+
+    // Let the drag's click guard expire, so it does not leak into later tests
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
   describe('Substituições de ocorrências da recorrência', () => {
     beforeEach(() => {
       jest.useFakeTimers();
@@ -220,6 +359,124 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
 
     afterEach(() => {
       jest.useRealTimers();
+    });
+
+    it('em Exceções, um dia fora das ocorrências alterna uma tarefa adicional, com legenda própria', () => {
+      const handleSave = jest.fn().mockReturnValue(true);
+      const { container } = render(
+        <RecurrentRulesModal
+          isOpen={true}
+          onClose={jest.fn()}
+          onSave={handleSave}
+          task={null}
+          teams={mockTeams}
+          clients={mockClients}
+          defaultDate="2026-07-17" // Friday; today is 17/07
+          defaultTeamId="team-1"
+          defaultHour={9.0}
+          exceptRecurrentTasks={[]}
+        />
+      );
+      fireEvent.change(container.querySelector('#client-select')!, { target: { value: 'client-1' } });
+      fireEvent.click(screen.getByText(/Avançar/i));
+      fireEvent.click(screen.getByText(/Avançar/i));
+
+      expect(container.querySelector('#legend-addition')).toHaveTextContent('Adicional');
+      const calendar = container.querySelector('#inline-calendar-exclusion')!;
+      const day = (d: string) =>
+        Array.from(calendar.querySelectorAll('button')).find((b) => b.getAttribute('title')?.startsWith(d))!;
+
+      // Tuesday 21/07 is outside the occurrences: clicking adds an additional task, again removes it
+      expect(day('21/7/2026').getAttribute('title')).toContain('Clique para adicionar uma tarefa');
+      fireEvent.click(day('21/7/2026'));
+      expect(day('21/7/2026')).toHaveClass('bg-sky-500');
+      fireEvent.click(day('21/7/2026'));
+      expect(day('21/7/2026')).not.toHaveClass('bg-sky-500');
+
+      // A past day can't get one
+      expect(day('15/7/2026')).toBeDisabled();
+
+      // An occurrence still toggles its exclusion, not an addition
+      fireEvent.click(day('24/7/2026'));
+      expect(day('24/7/2026')).toHaveClass('line-through');
+      expect(day('24/7/2026')).not.toHaveClass('bg-sky-500');
+
+      fireEvent.click(day('21/7/2026'));
+      fireEvent.click(screen.getByText(/Avançar/i));
+      const previewDay = Array.from(container.querySelector('#inline-calendar-preview')!.querySelectorAll('button'))
+        .find((b) => b.getAttribute('title')?.startsWith('21/7/2026'))!;
+      expect(previewDay).toHaveClass('bg-sky-500');
+      expect(previewDay.getAttribute('title')).toContain('Tarefa Adicional');
+
+      fireEvent.click(screen.getByText('Criar Regra'));
+      const saved = handleSave.mock.calls[0][0];
+      expect(saved.exceptions.substitutions).toEqual([expect.objectContaining({ date: '2026-07-21' })]);
+      expect(saved.exceptions.exclusions.map((e: { date: string }) => e.date)).toEqual(['2026-07-24']);
+    });
+
+    it('uma substituição num dia que a recorrência passa a cobrir aparece como um dia normal nos calendários', () => {
+      const handleSave = jest.fn().mockReturnValue(true);
+      const { container } = render(
+        <RecurrentRulesModal
+          isOpen={true}
+          onClose={jest.fn()}
+          onSave={handleSave}
+          task={{
+            id: 'task-recurrent-1',
+            clientId: 'client-1',
+            teamId: 'team-1',
+            date: '2026-07-17',
+            startHour: 9.0,
+            duration: 2.0,
+            clientNotes: '',
+            isRecurrent: true as const,
+            recurrenceType: 'semanal' as const,
+            recurrenceWeekdays: [Weekday.Friday],
+            employees: [],
+            exceptions: {
+              exclusions: [],
+              substitutions: [{ id: 'sub-1', taskId: 'substitution-task-recurrent-1-2026-07-21-abcde', date: '2026-07-21' }],
+            },
+          }}
+          teams={mockTeams}
+          clients={mockClients}
+          defaultDate="2026-07-17"
+          defaultTeamId="team-1"
+          defaultHour={9.0}
+          exceptRecurrentTasks={[]}
+        />
+      );
+      const dayIn = (calendarId: string, d: string) =>
+        Array.from(container.querySelector(calendarId)!.querySelectorAll('button')).find((b) =>
+          b.getAttribute('title')?.startsWith(d)
+        )!;
+
+      // Before: Tuesday 21/07 is an additional day
+      fireEvent.click(screen.getByText(/Avançar/i));
+      fireEvent.click(screen.getByText(/Avançar/i));
+      expect(dayIn('#inline-calendar-exclusion', '21/7/2026')).toHaveClass('bg-sky-500');
+
+      // Step 2: Tuesdays join the recurrence
+      fireEvent.click(screen.getByText('Data e Recorrência'));
+      fireEvent.click(container.querySelector(`#weekday-btn-${Weekday.Tuesday}`)!);
+      fireEvent.click(screen.getByText(/Avançar/i));
+
+      // Exceções: a normal scheduled day
+      const overlapped = dayIn('#inline-calendar-exclusion', '21/7/2026');
+      expect(overlapped).toHaveClass('bg-slate-800');
+      expect(overlapped).not.toHaveClass('bg-sky-500');
+      expect(overlapped.getAttribute('title')).toContain('Agendado (Clique para cancelar)');
+
+      // Confirmar: a normal scheduled day too
+      fireEvent.click(screen.getByText(/Avançar/i));
+      const previewDay = dayIn('#inline-calendar-preview', '21/7/2026');
+      expect(previewDay).toHaveClass('bg-slate-800');
+      expect(previewDay).not.toHaveClass('bg-sky-500');
+      expect(previewDay.getAttribute('title')).toContain('Serviço Agendado');
+
+      // Saving keeps the substitution, now in place of that occurrence
+      fireEvent.click(screen.getByText('Salvar'));
+      expect(handleSave.mock.calls[0][0].exceptions.substitutions).toEqual([expect.objectContaining({ date: '2026-07-21' })]);
     });
 
     it('no step 4 calendario teste um caso de semanal com data cancelada e data substituida', () => {
@@ -306,7 +563,7 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       expect(btnJuly31).not.toHaveClass('line-through');
     });
 
-    it('bloqueia alteração de data e frequência no step 2 se houver exceções configuradas', () => {
+    it('com exceções configuradas, permite alterar frequência, dias da semana e data do serviço no step 2', () => {
       const handleSave = jest.fn();
       const handleClose = jest.fn();
 
@@ -351,9 +608,13 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       expect(quinzenalBtn).toBeInTheDocument();
       fireEvent.click(quinzenalBtn!);
 
-      // Verify it's blocked: error message should show, and frequency is still weekly (semanal)
-      expect(screen.getByText(/Não é possível alterar a frequência porque existem exceções/)).toBeInTheDocument();
+      // Allowed: the frequency changes and no error shows
+      expect(quinzenalBtn).toHaveClass('bg-slate-800');
+      expect(screen.queryByText(/Não é possível alterar a frequência/)).not.toBeInTheDocument();
+
+      // Back to weekly for the checks below
       const semanalBtn = container.querySelector('#frequency-btn-semanal');
+      fireEvent.click(semanalBtn!);
       expect(semanalBtn).toHaveClass('bg-slate-800');
 
       // Try to change weekdays - should be ALLOWED because it is a weekly recurrence (recurrenceType === 'semanal')
@@ -377,8 +638,9 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       expect(btn22).toBeInTheDocument();
       fireEvent.click(btn22!);
 
-      // Verify it is blocked and shows error message
-      expect(screen.getByText(/Não é possível alterar a data do serviço porque existem exceções/)).toBeInTheDocument();
+      // Allowed too: no error, and the service date is the 22nd
+      expect(screen.queryByText(/Não é possível alterar/)).not.toBeInTheDocument();
+      expect(serviceDateField).toHaveTextContent('22');
     });
   });
 });

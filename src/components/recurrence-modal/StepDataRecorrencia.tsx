@@ -26,11 +26,9 @@ const StepDataRecorrencia: React.FC = () => {
     setLimiteDate,
     serviceDateWeekday,
     WEEKDAY_ORDER,
-    localExceptions,
-    localSubstitutions,
   } = useRecurrence();
 
-  const hasExceptions = (localExceptions?.length ?? 0) > 0 || (localSubstitutions?.length ?? 0) > 0;
+  // The recurrence can change freely, whatever exceptions it has: they are kept on save.
 
   return (
     <div id="step-data-recorrencia-container" className="space-y-4 animate-in fade-in duration-200">
@@ -45,10 +43,6 @@ const StepDataRecorrencia: React.FC = () => {
           disabled={readOnly}
           isDateSelectable={(dateStr) => dateStr >= TODAY_DATE}
           onChange={(val) => {
-            if (hasExceptions) {
-              setErrorMsg('Não é possível alterar a data do serviço porque existem exceções (cancelamentos ou substituições) configuradas. Remova-as para alterar.');
-              return;
-            }
             setDate(val);
             setErrorMsg(null);
           }}
@@ -71,10 +65,6 @@ const StepDataRecorrencia: React.FC = () => {
                   key={type}
                   type="button"
                   onClick={readOnly ? undefined : () => {
-                    if (hasExceptions) {
-                      setErrorMsg('Não é possível alterar a frequência porque existem exceções (cancelamentos ou substituições) configuradas. Remova-as para alterar.');
-                      return;
-                    }
                     setRecurrenceType(type);
                     setErrorMsg(null);
                   }}
@@ -116,10 +106,6 @@ const StepDataRecorrencia: React.FC = () => {
                       type="button"
                       title={isServiceWeekday ? `${day.title} (Dia do serviço principal - Obrigatório)` : day.title}
                       onClick={readOnly ? undefined : () => {
-                        if (hasExceptions && recurrenceType !== 'semanal') {
-                          setErrorMsg('Não é possível alterar os dias da semana da recorrência porque existem exceções (cancelamentos ou substituições) configuradas. Remova-as para alterar.');
-                          return;
-                        }
                         if (isServiceWeekday) {
                           setErrorMsg('O dia de semana correspondente à data de serviço principal é obrigatório e não pode ser desmarcado.');
                           return;

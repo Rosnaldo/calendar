@@ -17,13 +17,13 @@ interface TaskSummaryProps {
   recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
   recurrenceWeekdays?: Weekday[];
   limiteDate?: string;
-  localExceptions?: string[];
-  localSubstitutions?: any[];
   title?: string;
   showTitle?: boolean;
   tasks?: AnyTask[];
   /** Show the client's address and phone below the name. */
   showClientContact?: boolean;
+  /** Show the frequency of a recurrence. */
+  showRecurrence?: boolean;
 }
 
 export default function TaskSummary({
@@ -39,12 +39,11 @@ export default function TaskSummary({
   recurrenceType: propRecurrenceType,
   recurrenceWeekdays: propRecurrenceWeekdays,
   limiteDate: propLimiteDate,
-  localExceptions: propLocalExceptions,
-  localSubstitutions: propLocalSubstitutions,
   title,
   showTitle = false,
   tasks,
   showClientContact = false,
+  showRecurrence = true,
 }: TaskSummaryProps) {
   // Extract values, preferring props over task
   const hasTask = !!task;
@@ -85,15 +84,6 @@ export default function TaskSummary({
 
   const recWeekdays = Array.isArray(rawWeekdays) ? rawWeekdays : [];
   
-  // Resolve cancellations and substitutions
-  const exclusions = propLocalExceptions !== undefined 
-    ? propLocalExceptions 
-    : (resolvedRecurrentTask?.exceptions?.exclusions?.map((exc: any) => exc.date) || (task as any)?.exceptions?.exclusions?.map((exc: any) => exc.date) || []);
-
-  const substitutions = propLocalSubstitutions !== undefined 
-    ? propLocalSubstitutions 
-    : (resolvedRecurrentTask?.exceptions?.substitutions || (task as any)?.exceptions?.substitutions || []);
-
   // A history task carries its own copy of the client.
   const client = propClientId === undefined ? clientOfTask(task, clients) : clients.find(c => c.id === cId);
   const clientName = client?.name || 'Nenhum';
@@ -182,6 +172,7 @@ export default function TaskSummary({
           </div>
         </div>
 
+        {showRecurrence && (
         <div id="summary-recurrence" className="col-span-1 sm:col-span-2">
           <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-widest mb-1 flex items-center gap-1">
             <Repeat size={11} className="text-slate-400 shrink-0" /> Frequência
@@ -201,6 +192,7 @@ export default function TaskSummary({
               : 'Atendimento Único'}
           </div>
         </div>
+        )}
 
         {!isRec && (
           <div id="summary-employees" className="col-span-1 sm:col-span-2">
@@ -215,34 +207,6 @@ export default function TaskSummary({
           </div>
         )}
 
-        {isRec && (exclusions.length > 0 || substitutions.length > 0) && (
-          <div id="summary-exceptions" className="col-span-1 sm:col-span-2 border-t border-slate-100 pt-2.5 mt-1 space-y-2.5">
-            {exclusions.length > 0 && (
-              <div id="summary-exceptions-exclusions">
-                <label className="block text-[10px] font-semibold text-rose-500 uppercase tracking-widest mb-1">
-                  Cancelamentos
-                </label>
-                <div className="text-xs text-rose-700 font-semibold font-sans">
-                  {exclusions.map((d: string) => d.split('-').reverse().join('/')).join(', ')}
-                </div>
-              </div>
-            )}
-            {substitutions.length > 0 && (
-              <div id="summary-exceptions-substitutions">
-                <label className="block text-[10px] font-semibold text-amber-600 uppercase tracking-widest mb-1">
-                  Substituições
-                </label>
-                <div className="text-xs text-amber-700 font-semibold font-sans">
-                  {substitutions.map((sub: any) => 
-                    sub.originalDate === sub.newDate
-                      ? `${sub.originalDate.split('-').reverse().join('/')} (Modificado)`
-                      : `${sub.originalDate.split('-').reverse().join('/')} ➔ ${sub.newDate.split('-').reverse().join('/')}`
-                  ).join('; ')}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render, fireEvent, act } from '@testing-library/react';
 import CalendarPage from './CalendarPage';
 import { buildTask, buildRecurrentTask } from '../utils';
 import { useApp } from '../context/AppContext';
@@ -157,5 +157,24 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
     expect(cardQuinzenal).toBeInTheDocument();
     // quinzenal uses rose now
     expect(cardQuinzenal).toHaveClass('bg-rose-50');
+  });
+
+  it('a tooltip mostra o calendário de visualização da recorrência, sem cancelamentos e substituições', () => {
+    const { container } = render(<CalendarPage />);
+    const card = container.querySelector('#task-card-test-task-weekly-recurrent')!;
+    act(() => {
+      fireEvent.mouseEnter(card);
+    });
+
+    const calendar = document.querySelector('#tooltip-calendar-test-task-weekly-recurrent');
+    expect(calendar).toBeInTheDocument();
+    // Weekly on Fridays from 17/07: 24/07 is scheduled, 23/07 is not
+    const day = (d: string) =>
+      Array.from(calendar!.querySelectorAll('button')).find((b) => b.getAttribute('title')?.startsWith(d));
+    expect(day('24/7/2026')).toHaveClass('bg-slate-800');
+    expect(day('23/7/2026')).not.toHaveClass('bg-slate-800');
+
+    expect(document.querySelector('#summary-exceptions')).not.toBeInTheDocument();
+    expect(document.querySelector('.tooltip-scroll-container')).toHaveClass('touch-none');
   });
 });

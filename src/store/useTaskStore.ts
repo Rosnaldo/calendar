@@ -124,8 +124,7 @@ registerCollection<RecurrentTask>({
           substitutions: (t.exceptions.substitutions ?? []).map((s) => ({
             id: s.id,
             ...(s.taskId ? { taskId: s.taskId } : {}),
-            originalDate: s.originalDate,
-            newDate: s.newDate,
+            date: s.date,
           })),
           exclusions: (t.exceptions.exclusions ?? []).map((e) => ({ id: e.id, date: e.date })),
         }

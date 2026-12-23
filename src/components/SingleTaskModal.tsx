@@ -376,7 +376,8 @@ export default function SingleTaskModal({
               <DatePicker
                 fullWidth
                 value={date}
-                disabled={readOnly}
+                // A substitution replaces its recurrence on that occurrence's own date.
+                disabled={readOnly || !!task?.isSubstitutionTask}
                 isDateSelectable={(dateStr) => dateStr >= TODAY_DATE}
                 onChange={(val) => {
                   setDate(val);

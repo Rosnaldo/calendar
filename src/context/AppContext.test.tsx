@@ -1,9 +1,10 @@
 import { render, act } from '@testing-library/react';
 import { AppProvider } from './AppContext';
-import { TaskModalProvider } from './TaskModalContext';
+import { TaskModalProvider, useTaskModal } from './TaskModalContext';
 import { TaskProvider, useTask } from './TaskContext';
 import { useTaskStore } from '../store/useTaskStore';
-import { RecurrentTask, Weekday } from '../types';
+import { RecurrentTask, Task, Weekday } from '../types';
+import { getTaskColor } from '../utils';
 
 describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
   const recurrentTaskId = 'task-recurrent-semanal-17';
@@ -103,8 +104,7 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
     expect(parentTask?.exceptions?.substitutions?.length).toBe(1);
     expect(parentTask?.exceptions?.substitutions?.[0]).toEqual(
       expect.objectContaining({
-        originalDate: '2026-07-17',
-        newDate: '2026-07-17',
+        date: '2026-07-17',
         taskId: customSubstitutionId
       })
     );
@@ -129,5 +129,64 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
 
     const parentAfterDelete = useTaskStore.getState().recurrentTasks.find(t => t.id === recurrentTaskId);
     expect(parentAfterDelete?.exceptions?.substitutions?.find(s => s.taskId === customSubstitutionId)).toBeUndefined();
+  });
+
+  it('um card de substituição abre como o da recorrência, com as opções fixas da substituição', () => {
+    let task: any;
+    let modal: any;
+    function TestComponent() {
+      task = useTask();
+      modal = useTaskModal();
+      return null;
+    }
+    render(
+      <AppProvider>
+        <TaskModalProvider>
+          <TaskProvider>
+            <TestComponent />
+          </TaskProvider>
+        </TaskModalProvider>
+      </AppProvider>
+    );
+
+    const substitutionId = `substitution-${recurrentTaskId}-2026-07-17-abcde`;
+    act(() => {
+      task.handleSaveTask({
+        id: substitutionId,
+        recurrentTaskId,
+        isRecurrent: false,
+        isSubstitutionTask: true,
+        originalDate: '2026-07-17',
+        date: '2026-07-17',
+        teamId: 'team-1',
+        startHour: 15.0,
+        duration: 1.0,
+        clientId: 'client-1',
+        clientNotes: '',
+      });
+    });
+    const substitution = useTaskStore.getState().tasks.find((t) => t.id === substitutionId) as Task;
+    const parent = useTaskStore.getState().recurrentTasks.find((t) => t.id === recurrentTaskId)!;
+
+    // Colored as its weekly recurrence, not as a one-off task
+    expect(getTaskColor(substitution, parent)).toBe('emerald');
+
+    // Click: the choice between this occurrence and all of them, holding the substitution's hour
+    act(() => modal.triggerEditTask(substitution));
+    expect(modal.isChoiceModalOpen).toBe(true);
+    expect(modal.isSingleModalOpen).toBe(false);
+    expect(modal.choiceModalTask.startHour).toBe(15.0);
+
+    // "All occurrences" edits the recurrent task
+    act(() => task.handleChoiceSelect('recurrent'));
+    expect(modal.isModalOpen).toBe(true);
+    expect(modal.modalEditTask.id).toBe(recurrentTaskId);
+
+    // "This occurrence" edits the existing substitution
+    act(() => modal.triggerEditTask(substitution));
+    act(() => task.handleChoiceSelect('single'));
+    expect(modal.isSingleModalOpen).toBe(true);
+    expect(modal.modalEditTask.id).toBe(substitutionId);
+    expect(modal.modalEditTask.startHour).toBe(15.0);
   });
 });

@@ -92,6 +92,13 @@
       "when": 1797960467771,
       "tag": "0012_drop_task_history_client_id",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798025000322,
+      "tag": "0013_substitution_rule_date",
+      "breakpoints": true
     }
   ]
 }

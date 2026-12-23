@@ -74,8 +74,7 @@ export interface TaskHistory extends Omit<Task, 'clientId'> {
 export interface SubstitutionRule {
   id: string;
   taskId?: string;
-  originalDate: string; // format YYYY-MM-DD
-  newDate: string;      // format YYYY-MM-DD
+  date: string; // format YYYY-MM-DD: an existing occurrence of the recurrent task, replaced by its substitution task on that same day
 }
 
 export interface RecurrentTask extends Omit<Task, 'employees'> {

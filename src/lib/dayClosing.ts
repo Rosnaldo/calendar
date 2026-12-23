@@ -52,7 +52,11 @@ export function buildDayClosing({ date, tasks, recurrentTasks, teams, roster, cl
     return own.length ? own : (rosterBySlug.get(slugOf.get(teamId) ?? '') ?? []);
   };
 
-  const oneOff = tasks.filter((t) => isTaskOnDate(t, date));
+  // An exclusion of a recurrent task also cancels that day's substitution task.
+  const exclusions = recurrentTasks.flatMap((r) =>
+    (r.exceptions?.exclusions ?? []).map((e) => ({ ...e, recurrentTaskId: r.id })),
+  );
+  const oneOff = tasks.filter((t) => isTaskOnDate(t, date, exclusions));
   const occurrences = recurrentTasks.filter((t) => isTaskOnDate(t, date));
 
   const history: TaskHistory[] = [

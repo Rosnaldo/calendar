@@ -57,6 +57,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     taskData: Omit<Task, 'id' | 'employees'> & { id?: string; employees?: Employee[] },
     exceptionDates?: string[]
   ): boolean => {
+    // A substitution replaces an existing occurrence: it always stays on that occurrence's date.
+    if (taskData.isSubstitutionTask && taskData.originalDate) {
+      taskData = { ...taskData, date: taskData.originalDate };
+    }
     const teamIdToAssign = taskData.teamId;
     const isNewSubstitution = !!(
       taskData.isSubstitutionTask &&
@@ -234,9 +238,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 exceptions: {
                   ...rTask.exceptions,
                   substitutions: subs.map((s) =>
-                    s.originalDate === savedTask.originalDate
-                      ? { ...s, newDate: savedTask.date, taskId: savedTask.id }
-                      : s
+                    s.date === savedTask.originalDate ? { ...s, taskId: savedTask.id } : s
                   ),
                 },
               } as RecurrentTask;
@@ -247,7 +249,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
         // Map existing tasks, update edited task, update any existing replacement tasks
         const isRecur = (savedTask as RecurrentTask).isRecurrent;
-        const activeOriginalDates = isRecur ? ((savedTask as RecurrentTask).exceptions?.substitutions?.map(s => s.originalDate) || []) : [];
+        const activeOriginalDates = isRecur ? ((savedTask as RecurrentTask).exceptions?.substitutions?.map(s => s.date) || []) : [];
         
         // Remove obsolete replacement tasks for this recurrent task (whose original dates are no longer in activeOriginalDates)
         const filteredPrev = prev.filter(t => 
@@ -259,18 +261,18 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             return savedTask;
           }
           if (t.isSubstitutionTask && t.recurrentTaskId === savedTask.id) {
-            const sub = (savedTask as RecurrentTask).exceptions?.substitutions?.find(s => s.originalDate === t.originalDate);
+            const sub = (savedTask as RecurrentTask).exceptions?.substitutions?.find(s => s.date === t.originalDate);
             if (sub) {
               return {
                 ...t,
                 teamId: savedTask.teamId,
-                date: sub.newDate,
+                date: sub.date,
                 startHour: savedTask.startHour,
                 duration: savedTask.duration,
                 clientId: savedTask.clientId,
                 clientNotes: savedTask.clientNotes,
                 // Employees chosen for this day only hold for the same team and date.
-                employees: t.teamId === savedTask.teamId && t.date === sub.newDate ? t.employees : [],
+                employees: t.teamId === savedTask.teamId && t.date === sub.date ? t.employees : [],
               } as Task;
             }
           }
@@ -282,26 +284,26 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         if (isRecur) {
           const subs = (savedTask as RecurrentTask).exceptions?.substitutions || [];
           subs.forEach((sub) => {
-            const exists = finalTasks.some(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.originalDate);
+            const exists = finalTasks.some(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.date);
             if (!exists) {
-              const newSubId = `substitution-${savedTask.id}-${sub.originalDate}-${Math.random().toString(36).substr(2, 5)}`;
+              const newSubId = `substitution-${savedTask.id}-${sub.date}-${Math.random().toString(36).substr(2, 5)}`;
               sub.taskId = newSubId;
               finalTasks.push({
                 id: newSubId,
                 teamId: savedTask.teamId,
-                date: sub.newDate,
+                date: sub.date,
                 startHour: savedTask.startHour,
                 duration: savedTask.duration,
                 clientId: savedTask.clientId,
                 clientNotes: savedTask.clientNotes,
                 isSubstitutionTask: true,
                 recurrentTaskId: savedTask.id,
-                originalDate: sub.originalDate,
+                originalDate: sub.date,
                 isRecurrent: false,
                 employees: [], // the whole team of the day
               } as Task);
             } else {
-              const existingTask = finalTasks.find(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.originalDate);
+              const existingTask = finalTasks.find(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.date);
               if (existingTask) {
                 sub.taskId = existingTask.id;
               }
@@ -321,12 +323,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             if (t.id === taskData.recurrentTaskId) {
               const rTask = t as RecurrentTask;
               const currentSubs = rTask.exceptions?.substitutions || [];
-              const filteredSubs = currentSubs.filter(s => s.originalDate !== taskData.originalDate);
+              const filteredSubs = currentSubs.filter(s => s.date !== taskData.originalDate);
               const newSub = {
                 id: 'sub-' + Math.random().toString(36).substr(2, 9),
                 taskId: savedTask.id,
-                originalDate: taskData.originalDate!,
-                newDate: savedTask.date,
+                date: taskData.originalDate!,
               };
               return {
                 ...rTask,
@@ -345,23 +346,23 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         if (isRecur) {
           const subs = (savedTask as RecurrentTask).exceptions?.substitutions || [];
           subs.forEach((sub) => {
-            const exists = nextTasks.find(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.originalDate);
+            const exists = nextTasks.find(t => t.isSubstitutionTask && t.recurrentTaskId === savedTask.id && t.originalDate === sub.date);
             if (exists) {
               sub.taskId = exists.id;
             } else {
-              const newSubId = `substitution-${savedTask.id}-${sub.originalDate}-${Math.random().toString(36).substr(2, 5)}`;
+              const newSubId = `substitution-${savedTask.id}-${sub.date}-${Math.random().toString(36).substr(2, 5)}`;
               sub.taskId = newSubId;
               nextTasks.push({
                 id: newSubId,
                 teamId: savedTask.teamId,
-                date: sub.newDate,
+                date: sub.date,
                 startHour: savedTask.startHour,
                 duration: savedTask.duration,
                 clientId: savedTask.clientId,
                 clientNotes: savedTask.clientNotes,
                 isSubstitutionTask: true,
                 recurrentTaskId: savedTask.id,
-                originalDate: sub.originalDate,
+                originalDate: sub.date,
                 isRecurrent: false,
                 employees: [], // the whole team of the day
               } as Task);
@@ -410,7 +411,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 ...rTask,
                 exceptions: {
                   ...rTask.exceptions,
-                  substitutions: subs.filter((s) => s.originalDate !== origDate && s.taskId !== id),
+                  substitutions: subs.filter((s) => s.date !== origDate && s.taskId !== id),
                 },
               } as RecurrentTask;
             }
@@ -473,8 +474,14 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           setIsSingleModalOpen(true);
         }
       } else {
-        setModalEditTask(choiceModalTask);
-        setIsModalOpen(true);
+        // From a substitution, "all occurrences" edits its recurrent task.
+        const recurrent = choiceModalTask.isSubstitutionTask
+          ? tasks.find((t) => t.id === choiceModalTask.recurrentTaskId)
+          : choiceModalTask;
+        if (recurrent) {
+          setModalEditTask(recurrent);
+          setIsModalOpen(true);
+        }
       }
     } else if (choiceModalAction === 'drag') {
       if (!pendingDragDetails) return;
@@ -551,17 +558,16 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           addToast('success', 'Tarefa Reagendada', `"${getTaskName(task)}" foi atualizada.`);
         } else {
           const originalDate = selectedDate;
-          const newDate = selectedDate;
           const subId = 'sub-' + Math.random().toString(36).substr(2, 9);
           const substitutionTaskId = `substitution-${task.id}-${originalDate}-${Math.random().toString(36).substr(2, 5)}`;
 
-          const repEmpIds = assignedTeamId ? getTeamMembersForDate(newDate, assignedTeamId) : [];
+          const repEmpIds = assignedTeamId ? getTeamMembersForDate(originalDate, assignedTeamId) : [];
           const repEmps = repEmpIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
 
           const startA = hour;
           const endA = hour + task.duration;
           const otherTasksOnDay = tasks.filter(
-            (t) => isTaskOnDate(t, newDate, exceptRecurrentTasks) && t.id !== task.id
+            (t) => isTaskOnDate(t, originalDate, exceptRecurrentTasks) && t.id !== task.id
           );
 
           let conflictFound = false;
@@ -581,7 +587,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
                   existingEmployees = existingTask.employees;
                 } else {
-                  const empIds = getTeamMembersForDate(newDate, existingTask.teamId);
+                  const empIds = getTeamMembersForDate(originalDate, existingTask.teamId);
                   existingEmployees = empIds
                     .map((id) => employees.find((e) => e.id === id))
                     .filter(Boolean) as Employee[];
@@ -619,7 +625,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                   ...rTask,
                   exceptions: {
                     ...rTask.exceptions,
-                    substitutions: [...subs, { id: subId, originalDate, newDate, taskId: substitutionTaskId }],
+                    substitutions: [...subs, { id: subId, date: originalDate, taskId: substitutionTaskId }],
                   },
                 } as RecurrentTask;
               }
@@ -629,7 +635,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             const replacement: Task = {
               id: substitutionTaskId,
               teamId: assignedTeamId,
-              date: newDate,
+              date: originalDate,
               startHour: hour,
               duration: task.duration,
               clientId: task.clientId,
@@ -727,17 +733,16 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           addToast('success', 'Duração Atualizada', `"${getTaskName(task)}" foi alterada.`);
         } else {
           const originalDate = selectedDate;
-          const newDate = selectedDate;
           const subId = 'sub-' + Math.random().toString(36).substr(2, 9);
           const substitutionTaskId = `substitution-${task.id}-${originalDate}-${Math.random().toString(36).substr(2, 5)}`;
 
-          const repEmpIds = task.teamId ? getTeamMembersForDate(newDate, task.teamId) : [];
+          const repEmpIds = task.teamId ? getTeamMembersForDate(originalDate, task.teamId) : [];
           const repEmps = repEmpIds.map((id) => employees.find((e) => e.id === id)).filter(Boolean) as Employee[];
 
           const startA = startHour;
           const endA = startHour + duration;
           const otherTasksOnDay = tasks.filter(
-            (t) => isTaskOnDate(t, newDate, exceptRecurrentTasks) && t.id !== task.id
+            (t) => isTaskOnDate(t, originalDate, exceptRecurrentTasks) && t.id !== task.id
           );
 
           let conflictFound = false;
@@ -757,7 +762,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                 if (!isRec && existingTask.employees && existingTask.employees.length > 0) {
                   existingEmployees = existingTask.employees;
                 } else {
-                  const empIds = getTeamMembersForDate(newDate, existingTask.teamId);
+                  const empIds = getTeamMembersForDate(originalDate, existingTask.teamId);
                   existingEmployees = empIds
                     .map((id) => employees.find((e) => e.id === id))
                     .filter(Boolean) as Employee[];
@@ -795,7 +800,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
                   ...rTask,
                   exceptions: {
                     ...rTask.exceptions,
-                    substitutions: [...subs, { id: subId, originalDate, newDate, taskId: substitutionTaskId }],
+                    substitutions: [...subs, { id: subId, date: originalDate, taskId: substitutionTaskId }],
                   },
                 } as RecurrentTask;
               }
@@ -805,7 +810,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
             const replacement: Task = {
               id: substitutionTaskId,
               teamId: task.teamId,
-              date: newDate,
+              date: originalDate,
               startHour,
               duration,
               clientId: task.clientId,

@@ -78,7 +78,8 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
   };
 
   const triggerEditTask = (task: AnyTask) => {
-    if (!(task as RecurrentTask).isRecurrent) {
+    // A substitution opens like its recurrence: edit this occurrence or all of them.
+    if (!(task as RecurrentTask).isRecurrent && !task.isSubstitutionTask) {
       setModalEditTask(task);
       setIsSingleModalOpen(true);
       return;

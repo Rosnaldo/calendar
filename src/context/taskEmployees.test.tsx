@@ -20,7 +20,7 @@ const recurrence = {
   ...base,
   id: 'r1',
   isRecurrent: true,
-  exceptions: { substitutions: [{ id: 'x1', originalDate: date, newDate: date, taskId: 's1' }] },
+  exceptions: { substitutions: [{ id: 'x1', date, taskId: 's1' }] },
 } as RecurrentTask;
 
 let calendar: ReturnType<typeof useCalendar>;

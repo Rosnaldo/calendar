@@ -20,11 +20,7 @@ const StepConfirmar: React.FC = () => {
     startHour,
     duration,
     isRecurrent,
-    recurrenceType,
-    recurrenceWeekdays,
-    limiteDate,
     localExceptions,
-    localSubstitutions,
   } = useRecurrence();
 
   return (
@@ -45,11 +41,7 @@ const StepConfirmar: React.FC = () => {
           startHour={startHour}
           duration={duration}
           isRecurrent={isRecurrent}
-          recurrenceType={recurrenceType}
-          recurrenceWeekdays={recurrenceWeekdays}
-          limiteDate={limiteDate}
-          localExceptions={localExceptions}
-          localSubstitutions={localSubstitutions}
+          showRecurrence={false}
         />
       </div>
 
@@ -92,18 +84,6 @@ const StepConfirmar: React.FC = () => {
               <div className="w-2.5 h-2.5 rounded-full border border-orange-300 bg-transparent" />
               <span className="text-slate-500">Cancelado</span>
             </div>
-          )}
-          {localSubstitutions.length > 0 && (
-            <>
-              <div className="flex items-center gap-1">
-                <div className="w-2.5 h-2.5 rounded-full bg-orange-50 border border-orange-300" />
-                <span className="text-slate-500">Substituído</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-2.5 h-2.5 rounded-full bg-slate-800 border border-orange-500" />
-                <span className="text-slate-500">Substituto</span>
-              </div>
-            </>
           )}
         </div>
       )}

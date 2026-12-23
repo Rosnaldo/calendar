@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Task } from '../../types';
+import { AnyTask, Task } from '../../types';
 import { isTaskOnDate } from '../../utils';
 import { useRecurrenceModal } from '../../context/RecurrenceModalContext';
 import { useRecurrence } from '../../context/RecurrenceContext';
@@ -10,7 +10,7 @@ interface InlineCalendarProps {
   year: number;
   month: number;
   onMonthChange: (updater: (prev: number) => number) => void;
-  mode: 'exclusion' | 'substitution' | 'preview';
+  mode: 'exclusion' | 'preview';
   onDayClick?: (dateStr: string) => void;
 }
 
@@ -21,13 +21,8 @@ const MONTHS = [
 
 const DAYS_OF_WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-export default function InlineCalendar({
-  year,
-  month,
-  onMonthChange,
-  mode,
-  onDayClick,
-}: InlineCalendarProps) {
+/** The recurrence calendar of the modal, fed from its form state. */
+export default function InlineCalendar(props: InlineCalendarProps) {
   const {
     task,
     readOnly = false,
@@ -44,11 +39,62 @@ export default function InlineCalendar({
     recurrenceWeekdays,
     limiteDate,
     localExceptions = [],
-    localSubstitutions = [],
   } = useRecurrence();
   const { TODAY_DATE } = useApp();
-  const todayStr = TODAY_DATE || new Date().toISOString().split('T')[0];
-  
+
+  const mockTask = {
+    id: task?.id || 'temp-id',
+    clientId,
+    teamId,
+    date,
+    startHour,
+    duration,
+    clientNotes,
+    isRecurrent,
+    recurrenceType,
+    recurrenceWeekdays,
+    limiteDate: limiteDate || undefined,
+    validUntil: limiteDate || undefined,
+  } as unknown as Task;
+
+  return (
+    <CalendarGrid
+      {...props}
+      task={mockTask}
+      exclusions={localExceptions}
+      todayStr={TODAY_DATE}
+      readOnly={readOnly}
+    />
+  );
+}
+
+interface CalendarGridProps extends InlineCalendarProps {
+  /** The task whose occurrences are shown (its own exceptions are ignored). */
+  task: AnyTask;
+  /** Cancelled dates (YYYY-MM-DD). */
+  exclusions?: string[];
+  todayStr?: string;
+  readOnly?: boolean;
+  id?: string;
+}
+
+/** A month grid of a task's occurrences, without any context: usable outside the modal. */
+export function CalendarGrid({
+  year,
+  month,
+  onMonthChange,
+  mode,
+  onDayClick,
+  task,
+  exclusions = [],
+  todayStr: today,
+  readOnly = false,
+  id,
+}: CalendarGridProps) {
+  const todayStr = today || new Date().toISOString().split('T')[0];
+  const isRecurrent = !!(task as { isRecurrent?: boolean }).isRecurrent;
+  const localExceptions = exclusions;
+
   const handlePrevMonth = () => {
     onMonthChange((prev) => {
       if (prev === 0) {
@@ -105,28 +151,18 @@ export default function InlineCalendar({
 
   const allDays = [...prevMonthDays, ...currentMonthDays, ...nextMonthDays];
 
-  // Base recurrence task mock
+  // The task with only the exceptions this calendar shows
   const mockTask = {
-    id: task?.id || 'temp-id',
-    clientId,
-    teamId,
-    date,
-    startHour,
-    duration,
-    clientNotes,
-    isRecurrent,
-    recurrenceType,
-    recurrenceWeekdays,
-    limiteDate: limiteDate || undefined,
-    validUntil: limiteDate || undefined,
+    ...task,
     exceptions: {
       exclusions: mode === 'preview' ? localExceptions.map(d => ({ date: d })) : [],
-      substitutions: mode === 'preview' ? localSubstitutions : [],
+      // A substituted day is still an occurrence here: it shows and toggles like any other.
+      substitutions: [],
     },
   } as unknown as Task;
 
   return (
-    <div className="border border-slate-200/80 rounded-2xl p-3.5 font-sans select-none bg-white" id={`inline-calendar-${mode}`}>
+    <div className="border border-slate-200/80 rounded-2xl p-3.5 font-sans select-none bg-white" id={id ?? `inline-calendar-${mode}`}>
       {/* Month Navigation Header */}
       <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
         <button
@@ -184,11 +220,8 @@ export default function InlineCalendar({
           const formattedD = String(item.day).padStart(2, '0');
           const dateStr = `${targetYear}-${formattedM}-${formattedD}`;
 
-          const isSameDaySubstitution = localSubstitutions.some((sub) => sub.originalDate === dateStr && sub.originalDate === sub.newDate);
-          const isActive = isTaskOnDate(mockTask, dateStr) || isSameDaySubstitution;
+          const isActive = isTaskOnDate(mockTask, dateStr);
           const isExceptionCancelled = localExceptions.includes(dateStr);
-          const isSubstitutionOriginal = localSubstitutions.some((sub) => sub.originalDate === dateStr && sub.originalDate !== sub.newDate);
-          const isSubstitutionNew = localSubstitutions.some((sub) => sub.newDate === dateStr && sub.originalDate !== sub.newDate);
 
           let dayStyle = "text-slate-700 border-slate-50 hover:bg-slate-100 hover:border-slate-200 hover:text-slate-900 cursor-pointer";
           let titleText = `${item.day}/${targetMonth + 1}/${targetYear}`;
@@ -197,19 +230,7 @@ export default function InlineCalendar({
           if (mode === 'exclusion') {
             const isBaseSelectable = isTaskOnDate({ ...mockTask, exceptions: { exclusions: [], substitutions: [] } } as unknown as Task, dateStr);
             isSelectable = isBaseSelectable;
-            if (isSameDaySubstitution) {
-              isSelectable = false;
-              dayStyle = "bg-slate-800 text-white font-extrabold border-orange-500 cursor-default opacity-50";
-              titleText += " - Substituição Coincidente (Não cancelável)";
-            } else if (isSubstitutionNew) {
-              isSelectable = false;
-              dayStyle = "bg-slate-800 text-white font-extrabold border-orange-500 cursor-default opacity-50";
-              titleText += " - Nova Data Substituta (Substituto - Não cancelável)";
-            } else if (isSubstitutionOriginal) {
-              isSelectable = false;
-              dayStyle = "bg-orange-50 text-orange-600 line-through border-orange-200 font-extrabold cursor-default opacity-50";
-              titleText += " - Substituído (Não cancelável)";
-            } else if (!isBaseSelectable) {
+            if (!isBaseSelectable) {
               dayStyle = item.isCurrentMonth ? "text-slate-400 border-transparent cursor-not-allowed opacity-40 font-normal" : "text-slate-300 border-transparent cursor-not-allowed opacity-40 font-normal";
               titleText += " - Fora da recorrência (Não clicável)";
             } else if (isExceptionCancelled) {
@@ -219,49 +240,19 @@ export default function InlineCalendar({
               dayStyle = "bg-slate-800 text-white font-extrabold border-slate-800 cursor-pointer hover:bg-slate-700 hover:border-slate-700";
               titleText += " - Agendado (Clique para cancelar)";
             }
-          } else if (mode === 'substitution') {
-            const isBaseSelectable = isTaskOnDate({ ...mockTask, exceptions: { exclusions: [], substitutions: [] } } as unknown as Task, dateStr);
-            isSelectable = isBaseSelectable;
-            if (isSameDaySubstitution) {
-              dayStyle = "bg-slate-800 text-white font-extrabold border-orange-500 cursor-pointer hover:bg-slate-700 hover:border-orange-500";
-              titleText += " - Substituição Coincidente (Clique para remover)";
-            } else if (isSubstitutionNew) {
-              isSelectable = false;
-              dayStyle = "bg-slate-800 text-white font-extrabold border-orange-500 cursor-default";
-              titleText += " - Nova Data Substituta (Substituto)";
-            } else if (isExceptionCancelled) {
-              isSelectable = false;
-              dayStyle = "bg-transparent text-rose-600 line-through border-rose-300 font-extrabold cursor-default opacity-50";
-              titleText += " - Cancelado (Exceção)";
-            } else if (!isBaseSelectable) {
-              dayStyle = item.isCurrentMonth ? "text-slate-400 border-transparent cursor-not-allowed opacity-40 font-normal" : "text-slate-300 border-transparent cursor-not-allowed opacity-40 font-normal";
-              titleText += " - Fora da recorrência (Não clicável)";
-            } else if (isSubstitutionOriginal) {
-              dayStyle = "bg-orange-50 text-orange-600 line-through border-orange-200 font-extrabold cursor-pointer hover:bg-orange-100/80";
-              titleText += " - Selecionado para Substituição (Clique para remover)";
-            } else {
-              dayStyle = "bg-slate-800 text-white font-extrabold border-slate-800 cursor-pointer hover:bg-slate-700 hover:border-slate-700";
-              titleText += " - Agendado (Clique para substituir esta data)";
-            }
           } else if (mode === 'preview') {
             isSelectable = false;
             dayStyle = item.isCurrentMonth ? "text-slate-700 border-slate-50 hover:bg-slate-100 hover:border-slate-200 hover:text-slate-900 cursor-default" : "text-slate-200 border-transparent cursor-default";
             
-            if (isSameDaySubstitution) {
-              dayStyle = "bg-slate-800 text-white font-extrabold border-orange-500 cursor-default";
-            } else if (isSubstitutionNew) {
-              dayStyle = "bg-slate-800 text-white font-extrabold border-orange-500 cursor-default";
-            } else if (isActive) {
+            if (isActive) {
               dayStyle = isRecurrent
                 ? "bg-slate-800 text-white font-extrabold border-slate-800 cursor-default"
                 : "bg-blue-600 text-white font-extrabold border-blue-600 cursor-default";
             } else if (isExceptionCancelled) {
               dayStyle = "bg-rose-50/50 text-rose-600 line-through border-rose-300/60 font-bold cursor-default";
-            } else if (isSubstitutionOriginal) {
-              dayStyle = "bg-orange-50 text-orange-600 line-through border-orange-200/60 font-bold cursor-default";
             }
 
-            titleText += `${isSameDaySubstitution ? ' - Substituição Coincidente' : ''}${isActive && !isSameDaySubstitution ? ' - Serviço Agendado' : ''}${isExceptionCancelled ? ' - Cancelamento Exceção' : ''}${isSubstitutionNew ? ' - Nova Data Substituta' : ''}${isSubstitutionOriginal ? ' - Data Substituída (Cancelada)' : ''}`;
+            titleText += `${isActive ? ' - Serviço Agendado' : ''}${isExceptionCancelled ? ' - Cancelamento Exceção' : ''}`;
           }
 
           const isToday = todayStr === dateStr;
@@ -281,7 +272,7 @@ export default function InlineCalendar({
             >
               <span className="text-[11px] leading-none z-10">{item.day}</span>
               {isToday && (
-                <TodayTag isSelected={isActive || isSubstitutionNew} className="z-10" />
+                <TodayTag isSelected={isActive} className="z-10" />
               )}
             </button>
           );

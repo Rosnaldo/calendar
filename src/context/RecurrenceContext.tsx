@@ -2,7 +2,6 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import JSZip from 'jszip';
 import { RecurrentTask, Weekday, SubstitutionRule } from '../types';
 import { getTimeSlots, formatFriendlyDate } from '../utils';
-import { useApp } from './AppContext';
 import { useRecurrenceModal } from './RecurrenceModalContext';
 
 const WEEKDAY_ORDER = [
@@ -46,19 +45,14 @@ interface RecurrenceContextType {
   newExceptionDate: string;
   setNewExceptionDate: React.Dispatch<React.SetStateAction<string>>;
 
+  /** The task's substitutions, made from "edit this occurrence": shown here, never edited. */
   localSubstitutions: SubstitutionRule[];
-  setLocalSubstitutions: React.Dispatch<React.SetStateAction<SubstitutionRule[]>>;
-  newSubNewDate: string;
-  setNewSubNewDate: React.Dispatch<React.SetStateAction<string>>;
 
   // Actions & derived values
   isExporting: boolean;
   handleDownloadZip: () => Promise<void>;
   addDateToExceptions: (dateToAdd: string) => void;
   toggleDateInExceptions: (dateToToggle: string) => void;
-  toggleSubstitutionOriginalDate: (dateStr: string) => void;
-  isSubstitutionDateSelectable: (targetDate: string, originalDate: string) => boolean;
-  updateSubstitutionNewDate: (subId: string, newDate: string) => void;
   getShortFriendly: (dStr: string) => string;
   handleSubmit: (e?: React.FormEvent) => void;
   handleNextStep: () => void;
@@ -72,7 +66,6 @@ interface RecurrenceContextType {
 const RecurrenceContext = createContext<RecurrenceContextType | undefined>(undefined);
 
 export function RecurrenceProvider({ children }: { children: React.ReactNode }) {
-  const { TODAY_DATE } = useApp();
   const {
     isOpen,
     onClose,
@@ -91,8 +84,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     setPreviewMonth,
     setExclusaoYear,
     setExclusaoMonth,
-    setSubstituicaoYear,
-    setSubstituicaoMonth,
   } = useRecurrenceModal();
 
   const [clientNotes, setClientNotes] = useState('');
@@ -115,7 +106,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
 
   // Date substitutions states
   const [localSubstitutions, setLocalSubstitutions] = useState<SubstitutionRule[]>([]);
-  const [newSubNewDate, setNewSubNewDate] = useState('');
 
   // Keep calendars in sync with the current task date ("mês da tela")
   useEffect(() => {
@@ -128,8 +118,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setPreviewMonth(m);
         setExclusaoYear(y);
         setExclusaoMonth(m);
-        setSubstituicaoYear(y);
-        setSubstituicaoMonth(m);
       }
     }
   }, [date]);
@@ -204,14 +192,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
 
   const toggleDateInExceptions = (dateToToggle: string) => {
     if (!dateToToggle) return;
-    // Data de cancelamento não pode ser uma data substituída ou substituta
-    const isSubstituted = localSubstitutions.some((sub) => sub.originalDate === dateToToggle);
-    const isSubstitute = localSubstitutions.some((sub) => sub.newDate === dateToToggle);
-    if (isSubstituted || isSubstitute) {
-      setErrorMsg(`A data do dia ${formatFriendlyDate(dateToToggle)} possui uma substituição vinculada. Remova a substituição antes de poder cancelá-la.`);
-      return;
-    }
-
+    // A substituted day can be cancelled too: the exclusion overrides its substitution task.
     if (localExceptions.includes(dateToToggle)) {
       setLocalExceptions((prev) => prev.filter((d) => d !== dateToToggle));
       setErrorMsg(null);
@@ -219,46 +200,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       setLocalExceptions((prev) => [...prev, dateToToggle].sort());
       setErrorMsg(null);
     }
-  };
-
-  const toggleSubstitutionOriginalDate = (dateStr: string) => {
-    if (!dateStr) return;
-    // Data substituída não pode ser uma data de cancelamento
-    if (localExceptions.includes(dateStr)) {
-      setErrorMsg(`O dia ${formatFriendlyDate(dateStr)} está marcado como cancelamento/exclusão. Remova o cancelamento antes de realizar a substituição.`);
-      return;
-    }
-
-    if (localSubstitutions.some((sub) => sub.originalDate === dateStr)) {
-      setLocalSubstitutions((prev) => prev.filter((sub) => sub.originalDate !== dateStr));
-      setErrorMsg(null);
-    } else {
-      setLocalSubstitutions((prev) => [
-        ...prev,
-        {
-          id: 'sub-' + Math.random().toString(36).substr(2, 9),
-          taskId: '',
-          originalDate: dateStr,
-          newDate: '',
-        },
-      ]);
-      setErrorMsg(null);
-    }
-  };
-
-  const updateSubstitutionNewDate = (subId: string, newDate: string) => {
-    const sub = localSubstitutions.find((s) => s.id === subId);
-    if (!sub) return;
-    if (newDate && limiteDate && newDate > limiteDate) {
-      setErrorMsg(`A data substituta ${formatFriendlyDate(newDate)} não pode ser posterior à data limite ${formatFriendlyDate(limiteDate)}.`);
-      return;
-    }
-    if (newDate && !isSubstitutionDateSelectable(newDate, sub.originalDate)) {
-      setErrorMsg(`A data ${formatFriendlyDate(newDate)} não está disponível para substituir a ocorrência do dia ${formatFriendlyDate(sub.originalDate)}.`);
-      return;
-    }
-    setLocalSubstitutions((prev) => prev.map((s) => (s.id === subId ? { ...s, newDate } : s)));
-    setErrorMsg(null);
   };
 
   const getShortFriendly = (dStr: string) => {
@@ -321,7 +262,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       setLocalSubstitutions([]);
     }
     setNewExceptionDate(defaultDate || '');
-    setNewSubNewDate(defaultDate || '');
   }, [task, isOpen, defaultDate, defaultTeamId, defaultHour, exceptRecurrentTasks]);
 
   // Reset step to valid range if recurrence is disabled
@@ -356,54 +296,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       });
     }
   }, [serviceDateWeekday, recurrenceType, currentStep]);
-
-  const isSubstitutionDateSelectable = (targetDate: string, originalDate: string): boolean => {
-    // 1. Não pode ser um dia já passado
-    if (targetDate < TODAY_DATE) return false;
-
-    // 2. Não pode ser posterior à data limite da recorrência
-    if (limiteDate && targetDate > limiteDate) return false;
-
-    // 3. Não pode ser uma data de cancelamento/exclusão
-    if (localExceptions.includes(targetDate)) return false;
-
-    // Parse target and original
-    const [tY, tM, tD] = targetDate.split('-').map(Number);
-    const [oY, oM, oD] = originalDate.split('-').map(Number);
-
-    if (recurrenceType === 'semanal') {
-      const getStartOfWeekStr = (dateStr: string) => {
-        const [y, m, d] = dateStr.split('-').map(Number);
-        const date = new Date(Date.UTC(y, m - 1, d));
-        const day = date.getUTCDay(); // 0 is Sunday
-        const diff = date.getUTCDate() - day;
-        const startOfWeek = new Date(Date.UTC(y, m - 1, diff));
-        const sY = startOfWeek.getUTCFullYear();
-        const sM = String(startOfWeek.getUTCMonth() + 1).padStart(2, '0');
-        const sD = String(startOfWeek.getUTCDate()).padStart(2, '0');
-        return `${sY}-${sM}-${sD}`;
-      };
-
-      return getStartOfWeekStr(targetDate) === getStartOfWeekStr(originalDate);
-    }
-
-    if (recurrenceType === 'quinzenal') {
-      // Mesma quinzena do mesmo mês e ano:
-      // Primeira quinzena: 1 a 15
-      // Segunda quinzena: 16 até o fim do mês
-      if (tY !== oY || tM !== oM) return false;
-      const isOriginalInFirstHalf = oD <= 15;
-      const isTargetInFirstHalf = tD <= 15;
-      return isOriginalInFirstHalf === isTargetInFirstHalf;
-    }
-
-    if (recurrenceType === 'mensal') {
-      // Mesmo mês e ano
-      return tY === oY && tM === oM;
-    }
-
-    return true;
-  };
 
   const handleNextStep = () => {
     if (clientId === 'none') {
@@ -450,27 +342,11 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
-    if (isRecurrent && localSubstitutions.length > 0) {
-      for (const sub of localSubstitutions) {
-        if (!sub.newDate) {
-          setErrorMsg(`Por favor, selecione a nova data substituta para a ocorrência do dia ${formatFriendlyDate(sub.originalDate)}.`);
-          return;
-        }
-        if (limiteDate && sub.newDate > limiteDate) {
-          setErrorMsg(`A data substituta ${formatFriendlyDate(sub.newDate)} não pode ser posterior à data limite ${formatFriendlyDate(limiteDate)}.`);
-          return;
-        }
-      }
-    }
-
-    if (isRecurrent) {
-      for (const exc of localExceptions) {
-        const isSubOrig = localSubstitutions.some(sub => sub.originalDate === exc);
-        const isSubNew = localSubstitutions.some(sub => sub.newDate === exc);
-        if (isSubOrig || isSubNew) {
-          setErrorMsg(`Conflito de datas: O dia ${formatFriendlyDate(exc)} está marcado como cancelado/excluido e também possui uma substituição ativa. Remova um deles para continuar.`);
-          return;
-        }
+    if (isRecurrent && limiteDate) {
+      const afterLimit = localSubstitutions.find((sub) => sub.date > limiteDate);
+      if (afterLimit) {
+        setErrorMsg(`A substituição do dia ${formatFriendlyDate(afterLimit.date)} é posterior à data limite ${formatFriendlyDate(limiteDate)}. Exclua a tarefa de substituição desse dia no calendário ou ajuste a data limite.`);
+        return;
       }
     }
 
@@ -579,17 +455,11 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setNewExceptionDate,
 
         localSubstitutions,
-        setLocalSubstitutions,
-        newSubNewDate,
-        setNewSubNewDate,
 
         isExporting,
         handleDownloadZip,
         addDateToExceptions,
         toggleDateInExceptions,
-        toggleSubstitutionOriginalDate,
-        isSubstitutionDateSelectable,
-        updateSubstitutionNewDate,
         getShortFriendly,
         handleSubmit,
         handleNextStep,

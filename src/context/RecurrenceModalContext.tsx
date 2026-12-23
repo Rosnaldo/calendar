@@ -53,10 +53,6 @@ interface RecurrenceModalContextType {
   isConfirmingDelete: boolean;
   setIsConfirmingDelete: React.Dispatch<React.SetStateAction<boolean>>;
 
-  isExclusaoOpen: boolean;
-  setIsExclusaoOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  isEdicaoOpen: boolean;
-  setIsEdicaoOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isRecurrenceConfigOpen: boolean;
   setIsRecurrenceConfigOpen: React.Dispatch<React.SetStateAction<boolean>>;
   isCalendarOpen: boolean;
@@ -72,10 +68,6 @@ interface RecurrenceModalContextType {
   exclusaoMonth: number;
   setExclusaoMonth: React.Dispatch<React.SetStateAction<number>>;
 
-  substituicaoYear: number;
-  setSubstituicaoYear: React.Dispatch<React.SetStateAction<number>>;
-  substituicaoMonth: number;
-  setSubstituicaoMonth: React.Dispatch<React.SetStateAction<number>>;
 }
 
 const RecurrenceModalContext = createContext<RecurrenceModalContextType | undefined>(undefined);
@@ -99,9 +91,7 @@ export function RecurrenceModalProvider({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
-  // Collapse states for exceptions & substitutions
-  const [isExclusaoOpen, setIsExclusaoOpen] = useState(false);
-  const [isEdicaoOpen, setIsEdicaoOpen] = useState(false);
+  // Collapse states
   const [isRecurrenceConfigOpen, setIsRecurrenceConfigOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
@@ -112,10 +102,6 @@ export function RecurrenceModalProvider({
   // Interactive exclusion calendar states
   const [exclusaoYear, setExclusaoYear] = useState(2026);
   const [exclusaoMonth, setExclusaoMonth] = useState(4); // 0-indexed month
-
-  // Interactive substitution calendar states
-  const [substituicaoYear, setSubstituicaoYear] = useState(2026);
-  const [substituicaoMonth, setSubstituicaoMonth] = useState(4); // 0-indexed month
 
   // Reset modal UI state when modal opens or standard values change
   useEffect(() => {
@@ -133,8 +119,6 @@ export function RecurrenceModalProvider({
 
     setErrorMsg(null);
     setIsConfirmingDelete(false);
-    setIsExclusaoOpen(false);
-    setIsEdicaoOpen(false);
     setIsRecurrenceConfigOpen(false);
   }, [task, isOpen, defaultDate, defaultTeamId, defaultHour, exceptRecurrentTasks]);
 
@@ -161,10 +145,6 @@ export function RecurrenceModalProvider({
         isConfirmingDelete,
         setIsConfirmingDelete,
 
-        isExclusaoOpen,
-        setIsExclusaoOpen,
-        isEdicaoOpen,
-        setIsEdicaoOpen,
         isRecurrenceConfigOpen,
         setIsRecurrenceConfigOpen,
         isCalendarOpen,
@@ -180,10 +160,6 @@ export function RecurrenceModalProvider({
         exclusaoMonth,
         setExclusaoMonth,
 
-        substituicaoYear,
-        setSubstituicaoYear,
-        substituicaoMonth,
-        setSubstituicaoMonth,
       }}
     >
       {children}

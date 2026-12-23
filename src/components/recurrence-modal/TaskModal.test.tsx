@@ -93,10 +93,9 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
     // Step 2: Already has Friday pre-selected. Click "Avançar" to go to Step 3 (Exceções)
     fireEvent.click(screen.getByText(/Avançar/i));
 
-    // Step 3: Toggle the Exclusions accordion to open the calendar
-    const toggleExclusaoBtn = container.querySelector('#btn-toggle-exclusao');
-    expect(toggleExclusaoBtn).toBeInTheDocument();
-    fireEvent.click(toggleExclusaoBtn!);
+    // Step 3: a single section, open from the start; no substitution section
+    expect(container.querySelector('#btn-toggle-exclusao')).not.toBeInTheDocument();
+    expect(container.querySelector('#substituicao-section')).not.toBeInTheDocument();
 
     // Check that the exclusion calendar is rendered
     const exclusionCalendar = container.querySelector('#inline-calendar-exclusion');
@@ -133,95 +132,87 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
     expect(buttonJuly24).toHaveClass('text-rose-600');
     expect(buttonJuly24).toHaveClass('line-through');
 
-    // Verify that the cancellation badge for '24/07/2026' is rendered
-    const badge = container.querySelector('#ex-badge-2026-07-24');
-    expect(badge).toBeInTheDocument();
-    expect(badge).toHaveTextContent('24/07/2026');
+    // Only the calendar: no title, description or box of cancelled-date tags
+    expect(screen.queryByText('Exclusão (Cancelar Ocorrências)')).not.toBeInTheDocument();
+    expect(container.querySelector('#exclusao-badges-container')).not.toBeInTheDocument();
+    expect(container.querySelector('#ex-badge-2026-07-24')).not.toBeInTheDocument();
+
+    // Clicking it again reactivates it
+    fireEvent.click(buttonJuly24!);
+    expect(buttonJuly24).not.toHaveClass('line-through');
+    expect(buttonJuly24).toHaveClass('bg-slate-800');
   });
 
-  it('no step 3, os dias de semana selecionados sao renderizados como agendados e permite substitui-los clicando e removendo', () => {
-    const handleSave = jest.fn();
+  it('no step 3, um dia com substituição aparece como um dia normal, pode ser cancelado e a substituição é mantida ao salvar', () => {
+    const handleSave = jest.fn().mockReturnValue(true);
     const handleClose = jest.fn();
+    const substitution = { id: 'sub-1', taskId: 'substitution-task-recurrent-1-2026-07-24-abcde', date: '2026-07-24' };
 
-    // Render modal starting on July 17th, 2026 (a Friday)
     const { container } = render(
       <RecurrentRulesModal
         isOpen={true}
         onClose={handleClose}
         onSave={handleSave}
-        task={null}
+        task={{
+          id: 'task-recurrent-1',
+          clientId: 'client-1',
+          teamId: 'team-1',
+          date: '2026-07-17',
+          startHour: 9.0,
+          duration: 2.0,
+          clientNotes: '',
+          isRecurrent: true as const,
+          recurrenceType: 'semanal' as const,
+          recurrenceWeekdays: [Weekday.Friday],
+          employees: [],
+          exceptions: { exclusions: [], substitutions: [substitution] },
+        }}
         teams={mockTeams}
         clients={mockClients}
-        defaultDate="2026-07-17" // Friday
+        defaultDate="2026-07-17"
         defaultTeamId="team-1"
         defaultHour={9.0}
         exceptRecurrentTasks={[]}
       />
     );
 
-    // Step 1: Select client and click "Avançar"
-    const clientSelect = container.querySelector('#client-select');
-    fireEvent.change(clientSelect!, { target: { value: 'client-1' } });
+    fireEvent.click(screen.getByText(/Avançar/i));
     fireEvent.click(screen.getByText(/Avançar/i));
 
-    // Step 2: Already has Friday pre-selected. Click "Avançar" to go to Step 3 (Exceções)
-    fireEvent.click(screen.getByText(/Avançar/i));
-
-    // Step 3: Toggle the Substitution accordion to open the calendar
-    const toggleSubstituicaoBtn = container.querySelector('#btn-toggle-substituicao');
-    expect(toggleSubstituicaoBtn).toBeInTheDocument();
-    fireEvent.click(toggleSubstituicaoBtn!);
-
-    // Check that the substitution calendar is rendered
-    const substitutionCalendar = container.querySelector('#inline-calendar-substitution');
-    expect(substitutionCalendar).toBeInTheDocument();
-
-    // July 10th, 2026 is a Friday but it is BEFORE the task start date (July 17th).
-    // So it is outside recurrence / past, should not be active/scheduled.
-    const buttonJuly10 = screen.getAllByRole('button').find(btn => 
-      btn.getAttribute('title')?.startsWith('10/7/2026')
-    );
-    expect(buttonJuly10).toBeInTheDocument();
-    expect(buttonJuly10).not.toHaveClass('bg-slate-800');
-
-    // July 17th, 2026 (Start date) and July 24th, 2026 (Next Friday) are scheduled.
-    const buttonJuly17 = screen.getAllByRole('button').find(btn => 
-      btn.getAttribute('title')?.startsWith('17/7/2026')
-    );
-    const buttonJuly24 = screen.getAllByRole('button').find(btn => 
+    const exclCalendar = container.querySelector('#inline-calendar-exclusion');
+    const buttonJuly24 = Array.from(exclCalendar!.querySelectorAll('button')).find(btn =>
       btn.getAttribute('title')?.startsWith('24/7/2026')
     );
-
-    expect(buttonJuly17).toBeInTheDocument();
-    expect(buttonJuly24).toBeInTheDocument();
-    expect(buttonJuly17).toHaveClass('bg-slate-800');
+    // Shown as a normal scheduled day
     expect(buttonJuly24).toHaveClass('bg-slate-800');
+    expect(buttonJuly24).not.toHaveClass('border-orange-500');
+    expect(buttonJuly24!.getAttribute('title')).toContain('Agendado (Clique para cancelar)');
 
-    // Now let's select July 24th for substitution by clicking on it
+    // It toggles like any other day
     fireEvent.click(buttonJuly24!);
-
-    // Verify its styling changes to the substitution original state (bg-orange-50 / text-orange-600)
-    expect(buttonJuly24).toHaveClass('bg-orange-50');
-    expect(buttonJuly24).toHaveClass('text-orange-600');
     expect(buttonJuly24).toHaveClass('line-through');
 
-    // Verify that the substitution item container is rendered
-    const subItem = container.querySelector('[id^="substitution-item-"]');
-    expect(subItem).toBeInTheDocument();
-    expect(subItem).toHaveTextContent('24/07/2026');
+    // Step 4 preview shows it cancelled
+    fireEvent.click(screen.getByText(/Avançar/i));
 
-    // Verify we can remove the substitution by clicking the "x" button
-    const removeBtn = subItem?.querySelector('button[title="Remover substituição"]');
-    expect(removeBtn).toBeInTheDocument();
-    fireEvent.click(removeBtn!);
+    // The summary leaves out the frequency, cancellations and substitutions
+    expect(container.querySelector('#summary-recurrence')).not.toBeInTheDocument();
+    expect(container.querySelector('#summary-exceptions')).not.toBeInTheDocument();
+    const preview = container.querySelector('#inline-calendar-preview');
+    const previewJuly24 = Array.from(preview!.querySelectorAll('button')).find(btn =>
+      btn.getAttribute('title')?.startsWith('24/7/2026')
+    );
+    expect(previewJuly24!.getAttribute('title')).toContain('Cancelamento Exceção');
 
-    // Verify the substitution item has been removed
-    expect(container.querySelector('[id^="substitution-item-"]')).not.toBeInTheDocument();
-    // And calendar button goes back to scheduled styling (bg-slate-800)
-    expect(buttonJuly24).toHaveClass('bg-slate-800');
+    // Saving keeps both: the exclusion overrides the substitution on the calendar
+    fireEvent.click(screen.getByText('Salvar'));
+    expect(handleSave).toHaveBeenCalled();
+    const saved = handleSave.mock.calls[0][0];
+    expect(saved.exceptions.substitutions).toEqual([substitution]);
+    expect(saved.exceptions.exclusions.map((e: { date: string }) => e.date)).toEqual(['2026-07-24']);
   });
 
-  describe('ItemSubstituicao - Seleção de data de substituição por frequência', () => {
+  describe('Substituições de ocorrências da recorrência', () => {
     beforeEach(() => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date('2026-07-17T12:00:00Z'));
@@ -229,181 +220,6 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
 
     afterEach(() => {
       jest.useRealTimers();
-    });
-
-    it('se semanal, deve mostrar os dias daquela semana com excecao do dia substituido, dias cancelados e passados', () => {
-      const handleSave = jest.fn();
-      const handleClose = jest.fn();
-
-      const { container } = render(
-        <RecurrentRulesModal
-          isOpen={true}
-          onClose={handleClose}
-          onSave={handleSave}
-          task={null}
-          teams={mockTeams}
-          clients={mockClients}
-          defaultDate="2026-07-17" // Friday
-          defaultTeamId="team-1"
-          defaultHour={9.0}
-          exceptRecurrentTasks={[]}
-        />
-      );
-
-      // Step 1: Select client and click "Avançar"
-      const clientSelect = container.querySelector('#client-select');
-      fireEvent.change(clientSelect!, { target: { value: 'client-1' } });
-      fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Step 2: Weekly is selected by default. Select Monday (Segunda-feira) as well so we can cancel a scheduled day in the same week
-      const segBtn = screen.getByTitle('Segunda-feira');
-      expect(segBtn).toBeInTheDocument();
-      fireEvent.click(segBtn);
-
-      // Click "Avançar" to Step 3
-      fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Step 3: Open both Accordions (Exclusions to add cancellation, and Substitutions)
-      const toggleExclusaoBtn = container.querySelector('#btn-toggle-exclusao');
-      fireEvent.click(toggleExclusaoBtn!);
-      const toggleSubstituicaoBtn = container.querySelector('#btn-toggle-substituicao');
-      fireEvent.click(toggleSubstituicaoBtn!);
-
-      // Cancel Monday, July 20th, 2026 by clicking on it in the exclusions calendar
-      const exclCalendar = container.querySelector('#exclusao-calendar-wrapper');
-      expect(exclCalendar).toBeInTheDocument();
-      const buttonJuly20 = Array.from(exclCalendar!.querySelectorAll('button')).find(btn => 
-        btn.getAttribute('title')?.startsWith('20/7/2026')
-      );
-      expect(buttonJuly20).toBeInTheDocument();
-      fireEvent.click(buttonJuly20!);
-
-      // Click Friday, July 24th, 2026 in the substitutions calendar to replace it
-      const subCalendar = container.querySelector('#substituicao-calendar-wrapper');
-      expect(subCalendar).toBeInTheDocument();
-      const buttonJuly24 = Array.from(subCalendar!.querySelectorAll('button')).find(btn => 
-        btn.getAttribute('title')?.startsWith('24/7/2026')
-      );
-      expect(buttonJuly24).toBeInTheDocument();
-      fireEvent.click(buttonJuly24!);
-
-      // Now click the DatePicker button inside the ItemSubstituicao to open the newDate selector
-      const subItem = container.querySelector('[id^="substitution-item-"]');
-      expect(subItem).toBeInTheDocument();
-      const datePickerBtn = subItem?.querySelector('button');
-      expect(datePickerBtn).toBeInTheDocument();
-      fireEvent.click(datePickerBtn!);
-
-      // Helper to find button inside the DatePicker portal
-      const findButtonInDatePicker = (dayText: string) => {
-        const portal = document.querySelector('.z-\\[9999\\]');
-        if (!portal) return null;
-        const buttons = Array.from(portal.querySelectorAll('button'));
-        return buttons.find(btn => (btn.querySelector('span')?.textContent?.trim() === dayText || btn.textContent?.replace('hoje', '').trim() === dayText) && !btn.disabled);
-      };
-
-      const findDisabledButtonInDatePicker = (dayText: string) => {
-        const portal = document.querySelector('.z-\\[9999\\]');
-        if (!portal) return null;
-        const buttons = Array.from(portal.querySelectorAll('button'));
-        return buttons.find(btn => (btn.querySelector('span')?.textContent?.trim() === dayText || btn.textContent?.replace('hoje', '').trim() === dayText) && btn.disabled);
-      };
-
-      // In weekly mode, for original date 24/07/2026 (Friday of week 19-25 July):
-      // July 22nd (Wed, in week, not cancelled, not original) should be ENABLED
-      const btnWed = findButtonInDatePicker('22');
-      expect(btnWed).toBeInTheDocument();
-
-      // July 24th (Fri, original date) should be ENABLED (same-day substitutions are allowed)
-      const btnOriginal = findButtonInDatePicker('24');
-      expect(btnOriginal).toBeInTheDocument();
-
-      // July 20th (Mon, cancelled) should be DISABLED
-      const btnCancelled = findDisabledButtonInDatePicker('20');
-      expect(btnCancelled).toBeInTheDocument();
-
-      // July 17th (Fri, previous week) should be DISABLED
-      const btnPrevWeek = findDisabledButtonInDatePicker('17');
-      expect(btnPrevWeek).toBeInTheDocument();
-    });
-
-    it('se quinzenal, deve permitir dias apenas daquela quinzena do mesmo mes com excecao do dia substituido e passados', () => {
-      const handleSave = jest.fn();
-      const handleClose = jest.fn();
-
-      const { container } = render(
-        <RecurrentRulesModal
-          isOpen={true}
-          onClose={handleClose}
-          onSave={handleSave}
-          task={null}
-          teams={mockTeams}
-          clients={mockClients}
-          defaultDate="2026-07-17" // Friday
-          defaultTeamId="team-1"
-          defaultHour={9.0}
-          exceptRecurrentTasks={[]}
-        />
-      );
-
-      // Step 1: Select client and click "Avançar"
-      const clientSelect = container.querySelector('#client-select');
-      fireEvent.change(clientSelect!, { target: { value: 'client-1' } });
-      fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Step 2: Set frequency to "quinzenal"
-      const frequencyBtnQuinzenal = container.querySelector('#frequency-btn-quinzenal');
-      expect(frequencyBtnQuinzenal).toBeInTheDocument();
-      fireEvent.click(frequencyBtnQuinzenal!);
-
-      // Click "Avançar" to Step 3
-      fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Step 3: Open substitutions
-      const toggleSubstituicaoBtn = container.querySelector('#btn-toggle-substituicao');
-      fireEvent.click(toggleSubstituicaoBtn!);
-
-      // Click Friday, July 31st, 2026 to replace it (since July 31st is the scheduled day for quinzenal)
-      const subCalendar = container.querySelector('#substituicao-calendar-wrapper');
-      expect(subCalendar).toBeInTheDocument();
-      const buttonJuly31 = Array.from(subCalendar!.querySelectorAll('button')).find(btn => 
-        btn.getAttribute('title')?.startsWith('31/7/2026')
-      );
-      expect(buttonJuly31).toBeInTheDocument();
-      fireEvent.click(buttonJuly31!);
-
-      // Click the DatePicker button inside the ItemSubstituicao
-      const subItem = container.querySelector('[id^="substitution-item-"]');
-      expect(subItem).toBeInTheDocument();
-      const datePickerBtn = subItem?.querySelector('button');
-      fireEvent.click(datePickerBtn!);
-
-      const findButtonInDatePicker = (dayText: string) => {
-        const portal = document.querySelector('.z-\\[9999\\]');
-        if (!portal) return null;
-        const buttons = Array.from(portal.querySelectorAll('button'));
-        return buttons.find(btn => (btn.querySelector('span')?.textContent?.trim() === dayText || btn.textContent?.replace('hoje', '').trim() === dayText) && !btn.disabled);
-      };
-
-      const findDisabledButtonInDatePicker = (dayText: string) => {
-        const portal = document.querySelector('.z-\\[9999\\]');
-        if (!portal) return null;
-        const buttons = Array.from(portal.querySelectorAll('button'));
-        return buttons.find(btn => (btn.querySelector('span')?.textContent?.trim() === dayText || btn.textContent?.replace('hoje', '').trim() === dayText) && btn.disabled);
-      };
-
-      // In biweekly mode, original date is 31/07/2026 (second quinzena of July, i.e., 16 to 31 July):
-      // July 28th (second quinzena) should be ENABLED
-      const btn28 = findButtonInDatePicker('28');
-      expect(btn28).toBeInTheDocument();
-
-      // July 31st (original) should be ENABLED (same-day substitutions are allowed)
-      const btnOriginal = findButtonInDatePicker('31');
-      expect(btnOriginal).toBeInTheDocument();
-
-      // July 15th (first quinzena) should be DISABLED
-      const btnFirstQuinzena = findDisabledButtonInDatePicker('15');
-      expect(btnFirstQuinzena).toBeInTheDocument();
     });
 
     it('no step 4 calendario teste um caso de semanal com data cancelada e data substituida', () => {
@@ -415,7 +231,23 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
           isOpen={true}
           onClose={handleClose}
           onSave={handleSave}
-          task={null}
+          task={{
+            id: 'task-recurrent-1',
+            clientId: 'client-1',
+            teamId: 'team-1',
+            date: '2026-07-17',
+            startHour: 9.0,
+            duration: 2.0,
+            clientNotes: '',
+            isRecurrent: true as const,
+            recurrenceType: 'semanal' as const,
+            recurrenceWeekdays: [Weekday.Friday],
+            employees: [],
+            exceptions: {
+              exclusions: [],
+              substitutions: [{ id: 'sub-1', taskId: 'substitution-task-recurrent-1-2026-07-31-abcde', date: '2026-07-31' }],
+            },
+          }}
           teams={mockTeams}
           clients={mockClients}
           defaultDate="2026-07-17" // Friday
@@ -425,19 +257,9 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
         />
       );
 
-      // Step 1: Select client and click "Avançar"
-      const clientSelect = container.querySelector('#client-select');
-      fireEvent.change(clientSelect!, { target: { value: 'client-1' } });
+      // Step 1 (client already set) and Step 2: click "Avançar"
       fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Step 2: Frequency is "semanal" by default. Click "Avançar"
       fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Step 3: Open both Accordions
-      const toggleExclusaoBtn = container.querySelector('#btn-toggle-exclusao');
-      fireEvent.click(toggleExclusaoBtn!);
-      const toggleSubstituicaoBtn = container.querySelector('#btn-toggle-substituicao');
-      fireEvent.click(toggleSubstituicaoBtn!);
 
       // Cancel Friday, July 24th, 2026 in the exclusions calendar
       const exclCalendar = container.querySelector('#exclusao-calendar-wrapper');
@@ -447,29 +269,6 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       );
       expect(buttonJuly24Excl).toBeInTheDocument();
       fireEvent.click(buttonJuly24Excl!);
-
-      // Click Friday, July 31st, 2026 in the substitutions calendar to replace it
-      const subCalendar = container.querySelector('#substituicao-calendar-wrapper');
-      expect(subCalendar).toBeInTheDocument();
-      const buttonJuly31Sub = Array.from(subCalendar!.querySelectorAll('button')).find(btn => 
-        btn.getAttribute('title')?.startsWith('31/7/2026')
-      );
-      expect(buttonJuly31Sub).toBeInTheDocument();
-      fireEvent.click(buttonJuly31Sub!);
-
-      // Click the DatePicker button inside the ItemSubstituicao to open newDate picker
-      const subItem = container.querySelector('[id^="substitution-item-"]');
-      expect(subItem).toBeInTheDocument();
-      const datePickerBtn = subItem?.querySelector('button');
-      expect(datePickerBtn).toBeInTheDocument();
-      fireEvent.click(datePickerBtn!);
-
-      // Select Wednesday, July 29th, 2026 (day '29' in the portal)
-      const portal = document.querySelector('.z-\\[9999\\]');
-      expect(portal).toBeInTheDocument();
-      const btn29 = Array.from(portal!.querySelectorAll('button')).find(btn => btn.textContent?.trim() === '29');
-      expect(btn29).toBeInTheDocument();
-      fireEvent.click(btn29!);
 
       // Click "Avançar" to Step 4 (Confirmar)
       fireEvent.click(screen.getByText(/Avançar/i));
@@ -498,19 +297,13 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       expect(btnJuly24).toHaveClass('text-rose-600');
       expect(btnJuly24).toHaveClass('line-through');
 
-      // 3. July 31st: Replaced original date (Substituted)
+      // 3. July 31st: Substituted occurrence, shown as a normal scheduled day
       const btnJuly31 = previewButtons.find(btn => btn.getAttribute('title')?.startsWith('31/7/2026'));
       expect(btnJuly31).toBeInTheDocument();
-      expect(btnJuly31!.getAttribute('title')).toContain('Data Substituída (Cancelada)');
-      expect(btnJuly31).toHaveClass('text-orange-600');
-      expect(btnJuly31).toHaveClass('line-through');
-
-      // 4. July 29th: New substitute date
-      const btnJuly29 = previewButtons.find(btn => btn.getAttribute('title')?.startsWith('29/7/2026'));
-      expect(btnJuly29).toBeInTheDocument();
-      expect(btnJuly29!.getAttribute('title')).toContain('Nova Data Substituta');
-      expect(btnJuly29).toHaveClass('bg-slate-800');
-      expect(btnJuly29).toHaveClass('border-orange-500');
+      expect(btnJuly31!.getAttribute('title')).toContain('Serviço Agendado');
+      expect(btnJuly31).toHaveClass('bg-slate-800');
+      expect(btnJuly31).not.toHaveClass('border-orange-500');
+      expect(btnJuly31).not.toHaveClass('line-through');
     });
 
     it('bloqueia alteração de data e frequência no step 2 se houver exceções configuradas', () => {
@@ -541,8 +334,6 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       fireEvent.click(screen.getByText(/Avançar/i));
 
       // Step 3: Configure an exclusion (cancel Friday July 24th)
-      const toggleExclusaoBtn = container.querySelector('#btn-toggle-exclusao');
-      fireEvent.click(toggleExclusaoBtn!);
 
       const exclCalendar = container.querySelector('#exclusao-calendar-wrapper');
       const buttonJuly24Excl = Array.from(exclCalendar!.querySelectorAll('button')).find(btn => 
@@ -588,107 +379,6 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
 
       // Verify it is blocked and shows error message
       expect(screen.getByText(/Não é possível alterar a data do serviço porque existem exceções/)).toBeInTheDocument();
-    });
-
-    it('quando originalDate e newDate forem iguais na substituicao, deve apenas renderizar o dia marcado normalmente nos calendarios', () => {
-      const handleSave = jest.fn();
-      const handleClose = jest.fn();
-
-      const mockRecurrentTaskWithSameDaySub = {
-        id: 'task-recurrent-1',
-        clientId: 'client-1',
-        teamId: 'team-1',
-        date: '2026-07-17',
-        startHour: 9.0,
-        duration: 2.0,
-        clientNotes: 'Limpeza semanal',
-        isRecurrent: true as const,
-        recurrenceType: 'semanal' as const,
-        recurrenceWeekdays: [Weekday.Friday],
-        employees: [],
-        exceptions: {
-          exclusions: [],
-          substitutions: [
-            {
-              id: 'sub-1',
-              taskId: 'substitution-task-recurrent-1-2026-07-24-abcde',
-              originalDate: '2026-07-24',
-              newDate: '2026-07-24'
-            }
-          ]
-        }
-      };
-
-      const { container } = render(
-        <RecurrentRulesModal
-          isOpen={true}
-          onClose={handleClose}
-          onSave={handleSave}
-          task={mockRecurrentTaskWithSameDaySub}
-          teams={mockTeams}
-          clients={mockClients}
-          defaultDate="2026-07-17"
-          defaultTeamId="team-1"
-          defaultHour={9.0}
-          exceptRecurrentTasks={[]}
-        />
-      );
-
-      // We start on Step 1. Click "Avançar"
-      fireEvent.click(screen.getByText(/Avançar/i));
-
-      // We are on Step 2. Click "Avançar"
-      fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Step 3: Open exclusion calendar
-      const toggleExclusaoBtn = container.querySelector('#btn-toggle-exclusao');
-      fireEvent.click(toggleExclusaoBtn!);
-
-      const exclCalendar = container.querySelector('#inline-calendar-exclusion');
-      expect(exclCalendar).toBeInTheDocument();
-
-      // July 24th in exclusion calendar should be rendered normally (bg-slate-800) because originalDate === newDate, but with orange border
-      const buttonJuly24Excl = Array.from(exclCalendar!.querySelectorAll('button')).find(btn => 
-        btn.getAttribute('title')?.startsWith('24/7/2026')
-      );
-      expect(buttonJuly24Excl).toBeInTheDocument();
-      expect(buttonJuly24Excl).toHaveClass('bg-slate-800');
-      expect(buttonJuly24Excl).toHaveClass('border-orange-500');
-      expect(buttonJuly24Excl).not.toHaveClass('line-through');
-
-      // Now open substitution calendar
-      const toggleSubstituicaoBtn = container.querySelector('#btn-toggle-substituicao');
-      fireEvent.click(toggleSubstituicaoBtn!);
-
-      const subCalendar = container.querySelector('#inline-calendar-substitution');
-      expect(subCalendar).toBeInTheDocument();
-
-      // July 24th in substitution calendar should also be rendered normally (bg-slate-800) because originalDate === newDate, but with orange border
-      const buttonJuly24Sub = Array.from(subCalendar!.querySelectorAll('button')).find(btn => 
-        btn.getAttribute('title')?.startsWith('24/7/2026')
-      );
-      expect(buttonJuly24Sub).toBeInTheDocument();
-      expect(buttonJuly24Sub).toHaveClass('bg-slate-800');
-      expect(buttonJuly24Sub).toHaveClass('border-orange-500');
-      expect(buttonJuly24Sub).not.toHaveClass('line-through');
-
-      // Now click "Avançar" again to go to Step 4 (Confirmar)
-      fireEvent.click(screen.getByText(/Avançar/i));
-
-      // Assert that the same-day substitution is formatted as "(Modificado)" in the summary text
-      expect(screen.getByText(/24\/07\/2026 \(Modificado\)/)).toBeInTheDocument();
-
-      // Assert that July 24th in the preview calendar is rendered normally (bg-slate-800) with orange border
-      const previewCalendar = container.querySelector('#inline-calendar-preview');
-      expect(previewCalendar).toBeInTheDocument();
-
-      const buttonJuly24Preview = Array.from(previewCalendar!.querySelectorAll('button')).find(btn => 
-        btn.getAttribute('title')?.startsWith('24/7/2026')
-      );
-      expect(buttonJuly24Preview).toBeInTheDocument();
-      expect(buttonJuly24Preview).toHaveClass('bg-slate-800');
-      expect(buttonJuly24Preview).toHaveClass('border-orange-500');
-      expect(buttonJuly24Preview).not.toHaveClass('line-through');
     });
   });
 });

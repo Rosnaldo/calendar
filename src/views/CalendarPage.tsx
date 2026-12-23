@@ -27,7 +27,9 @@ import {
   getTaskColor,
 } from '../utils';
 import { clientOfTask } from '../lib/clientSnapshot';
-import { Task, TeamDayEmployees, Employee } from '../types';
+import { Task, TeamDayEmployees, Employee, RecurrentTask, AnyTask } from '../types';
+import { CalendarGrid } from '../components/recurrence-modal/InlineCalendar';
+import { useDragScroll } from '../hooks/useDragScroll';
 import { useTaskStore } from '../store/useTaskStore';
 import { useClientStore } from '../store/useClientStore';
 import { useEmployeeStore } from '../store/useEmployeeStore';
@@ -161,10 +163,26 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
     dragOverTeamId,
     dragOverHour,
     handleDropRow,
+    selectedDate,
+    TODAY_DATE,
   } = useCalendar();
+
+  // A substitution card is shown as its recurrent task's card, with its own hour, duration and team.
+  const parentRecurrentTask = task.isSubstitutionTask
+    ? ((tasks.find((t) => t.id === task.recurrentTaskId) as RecurrentTask | undefined) ?? null)
+    : null;
 
   const cardRef = React.useRef<HTMLDivElement>(null);
   const tooltipRef = React.useRef<HTMLDivElement>(null);
+  const tooltipScrollRef = React.useRef<HTMLDivElement>(null);
+  const { isDragging: isDraggingTooltip, handlers: tooltipDragHandlers } = useDragScroll(tooltipScrollRef);
+
+  // Tooltip calendar, like the one of the recurrence modal's confirmation step: it shows
+  // the occurrences of the card's recurrence (of its parent, for a substitution).
+  const previewTask: AnyTask = parentRecurrentTask ?? task;
+  const previewExclusions = ((previewTask as RecurrentTask).exceptions?.exclusions ?? []).map((e) => e.date);
+  const [previewYear, setPreviewYear] = React.useState(() => Number((selectedDate || task.date).slice(0, 4)));
+  const [previewMonth, setPreviewMonth] = React.useState(() => Number((selectedDate || task.date).slice(5, 7)) - 1);
   const [isHovered, setIsHovered] = React.useState(false);
   const [coords, setCoords] = React.useState<{ top: number; left: number; positionClass: 'right' | 'left' } | null>(null);
   const hoverTimeoutRef = React.useRef<any>(null);
@@ -276,7 +294,8 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const updateCoords = () => {
     if (!cardRef.current) return;
     const rect = cardRef.current.getBoundingClientRect();
-    const tooltipWidth = 288; // w-72 is 288px
+    // w-72 (288px), or sm:w-[36rem] (576px) with the calendar in a second column
+    const tooltipWidth = tooltipRef.current?.offsetWidth || (window.innerWidth >= 640 ? 576 : 288);
     const tooltipHeight = tooltipRef.current ? tooltipRef.current.offsetHeight : 340;
 
     let positionClass: 'right' | 'left' = 'right';
@@ -403,7 +422,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const rowStart = Math.round((task.startHour - 6.0) * 2) + 3;
   const rowSpan = Math.round(task.duration * 2);
 
-  const styles = COLOR_CLASSES[getTaskColor(task)];
+  const styles = COLOR_CLASSES[getTaskColor(task, parentRecurrentTask)];
   const is30Min = task.duration === 0.5;
   // A history task carries its own copy of the client.
   const clientObj = clientOfTask(task, clients);
@@ -442,6 +461,13 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
     <div
       ref={tooltipRef}
       onClick={(e) => e.stopPropagation()}
+      // The tooltip is portaled, but React still bubbles its events to the card:
+      // keep touches here from starting a drag of the card.
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      onTouchCancel={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       style={{
@@ -449,14 +475,59 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
         top: `${coords.top}px`,
         left: `${coords.left}px`,
       }}
-      className="z-[9999] bg-white text-slate-800 p-4 rounded-2xl shadow-2xl border-2 border-slate-900/10 w-72 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+      className="z-[9999] bg-white text-slate-800 p-4 rounded-2xl shadow-2xl border-2 border-slate-900/10 w-72 sm:w-[36rem] pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
     >
       <div className="text-[10px] font-extrabold text-slate-900 uppercase tracking-widest mb-2.5 pb-1.5 border-b border-slate-100 flex items-center gap-1.5 font-sans">
         <span className="w-2 h-2 rounded-full bg-slate-500 animate-pulse" />
         <span>Resumo do Agendamento</span>
       </div>
-      <div className="tooltip-scroll-container max-h-80 overflow-y-auto overscroll-y-contain pr-1.5 scrollbar-thin scrollbar-thumb-slate-200">
-        <TaskSummary clients={clients} teams={teams} task={task} tasks={tasks} showClientContact />
+      <div
+        ref={tooltipScrollRef}
+        {...tooltipDragHandlers}
+        className={`tooltip-scroll-container max-h-80 overflow-y-auto overscroll-y-contain pr-1.5 scrollbar-thin scrollbar-thumb-slate-200 touch-none select-none ${
+          isDraggingTooltip ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+      >
+        {/* Two columns: details on the left, calendar on the right (stacked on small screens) */}
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_17rem] gap-4">
+          <div className="min-w-0">
+            <TaskSummary clients={clients} teams={teams} task={task} tasks={tasks} showClientContact />
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 sm:pt-0 sm:border-t-0 sm:pl-4 sm:border-l">
+            <CalendarGrid
+              id={`tooltip-calendar-${task.id}`}
+              year={previewYear}
+              month={previewMonth}
+              onMonthChange={(updater) => {
+                setPreviewMonth((prev) => {
+                  const next = updater(prev);
+                  if (prev === 0 && next === 11) setPreviewYear((y) => y - 1);
+                  else if (prev === 11 && next === 0) setPreviewYear((y) => y + 1);
+                  return next;
+                });
+              }}
+              mode="preview"
+              task={previewTask}
+              exclusions={previewExclusions}
+              todayStr={TODAY_DATE}
+            />
+            {(previewTask as RecurrentTask).isRecurrent && (
+              <div className="mt-2 flex flex-wrap gap-2 justify-center text-[10px] font-bold font-sans">
+                <div className="flex items-center gap-1">
+                  <div className="w-2.5 h-2.5 rounded-full bg-slate-800 border border-slate-900" />
+                  <span className="text-slate-500">Agendado</span>
+                </div>
+                {previewExclusions.length > 0 && (
+                  <div className="flex items-center gap-1">
+                    <div className="w-2.5 h-2.5 rounded-full border border-orange-300 bg-transparent" />
+                    <span className="text-slate-500">Cancelado</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
       {/* Tooltip Arrow */}
       <div style={arrowStyle} />
@@ -1040,7 +1111,7 @@ function CalendarPageContent() {
         <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">Cores por Tipo de Tarefa:</span>
         <div className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shadow-xs border border-sky-600/20" />
-          <span>Tarefa Única / Substituta</span>
+          <span>Tarefa Única</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-xs border border-emerald-600/20" />
@@ -1445,7 +1516,7 @@ function CalendarPageContent() {
             <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
               {Object.entries(COLOR_CLASSES).map(([colorKey, classes]) => {
                 let description = 'Uso Geral';
-                if (colorKey === 'sky') description = 'Atendimento Único / Substituição';
+                if (colorKey === 'sky') description = 'Atendimento Único';
                 if (colorKey === 'emerald') description = 'Recorrência Semanal';
                 if (colorKey === 'indigo') description = 'Uso Geral / Indefinido';
                 if (colorKey === 'violet') description = 'Uso Geral / Indefinido';

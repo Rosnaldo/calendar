@@ -86,11 +86,24 @@ describe('buildDayClosing', () => {
       tasks: [],
       recurrentTasks: [
         weekly({ exceptions: { exclusions: [{ id: 'x', date }] } }),
-        weekly({ id: 'r2', exceptions: { substitutions: [{ id: 's', originalDate: date, newDate: '2026-12-09' }] } }),
+        weekly({ id: 'r2', exceptions: { substitutions: [{ id: 's', date }] } }),
       ],
       teams,
     });
     expect(history).toEqual([]);
+  });
+
+  it('an exclusion overrides the substitution task of that day', () => {
+    const { history, closedTaskIds } = buildDayClosing({
+      date,
+      tasks: [task({ id: 's1', isSubstitutionTask: true, recurrentTaskId: 'r1', originalDate: date })],
+      recurrentTasks: [
+        weekly({ exceptions: { exclusions: [{ id: 'x', date }], substitutions: [{ id: 's', date, taskId: 's1' }] } }),
+      ],
+      teams,
+    });
+    expect(history).toEqual([]);
+    expect(closedTaskIds).toEqual([]);
   });
 });
 

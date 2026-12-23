@@ -6,7 +6,6 @@ import StepOpcoesFixas from './StepOpcoesFixas';
 import StepDataRecorrencia from './StepDataRecorrencia';
 import StepExcecoes from './StepExcecoes';
 import StepConfirmar from './StepConfirmar';
-import { formatFriendlyDate } from '../../utils';
 
 function RecurrentRulesModalContent() {
   const {
@@ -26,7 +25,6 @@ function RecurrentRulesModalContent() {
     isRecurrent,
     recurrenceType,
     recurrenceWeekdays,
-    localSubstitutions,
     handleNextStep,
     handleSubmit,
   } = useRecurrence();
@@ -227,13 +225,6 @@ function RecurrentRulesModalContent() {
                           setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência semanal.');
                           return;
                         }
-                        if (isRecurrent && localSubstitutions.length > 0) {
-                          const emptySub = localSubstitutions.find(sub => !sub.newDate);
-                          if (emptySub) {
-                            setErrorMsg(`Por favor, selecione a nova data substituta para a ocorrência do dia ${formatFriendlyDate(emptySub.originalDate)}.`);
-                            return;
-                          }
-                        }
                         setCurrentStep(4);
                         setErrorMsg(null);
                       }
@@ -370,13 +361,6 @@ function RecurrentRulesModalContent() {
                     setCurrentStep(3);
                   } else if (currentStep === 3) {
                     if (isRecurrent) {
-                      if (localSubstitutions.length > 0) {
-                        const emptySub = localSubstitutions.find(sub => !sub.newDate);
-                        if (emptySub) {
-                          setErrorMsg(`Por favor, selecione a nova data substituta para a ocorrência do dia ${formatFriendlyDate(emptySub.originalDate)}.`);
-                          return;
-                        }
-                      }
                       setCurrentStep(4);
                     }
                   }

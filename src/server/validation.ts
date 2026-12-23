@@ -128,8 +128,7 @@ const recurrentTaskFields = z.object({
           z.object({
             id,
             taskId: id.optional(),
-            originalDate: isoDay,
-            newDate: isoDay,
+            date: isoDay,
           }),
         )
         .optional(),
@@ -142,14 +141,14 @@ const recurrentTaskFields = z.object({
 const substitutionsWithinLimit = (t: {
   limiteDate?: string | null;
   validUntil?: string | null;
-  exceptions?: { substitutions?: { newDate: string }[] } | null;
+  exceptions?: { substitutions?: { date: string }[] } | null;
 }) => {
   const limit = t.limiteDate ?? t.validUntil;
   if (!limit) return true;
-  return (t.exceptions?.substitutions ?? []).every((s) => s.newDate <= limit);
+  return (t.exceptions?.substitutions ?? []).every((s) => s.date <= limit);
 };
 const substitutionsWithinLimitMsg = {
-  message: 'A data substituta não pode ser posterior à data limite',
+  message: 'A data da substituição não pode ser posterior à data limite',
   path: ['exceptions', 'substitutions'],
 };
 

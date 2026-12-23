@@ -6,9 +6,12 @@ export function getTaskEmployees(t: AnyTask): Employee[] | undefined {
   return 'employees' in t ? t.employees : undefined;
 }
 
-// Check if a task is scheduled on a specific date, supporting recurrence
+// Check if a task is scheduled on a specific date, supporting recurrence.
+// `exceptions` are exclusions tagged with their recurrentTaskId. An exclusion of a
+// recurrent task also hides that day's substitution task: exclusion overrides substitution.
 export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionRule[] = []): boolean {
-  if (exceptions.some((exc) => (exc as any).recurrentTaskId === t.id && exc.date === dateStr)) {
+  const recurrentId = t.isSubstitutionTask ? t.recurrentTaskId : t.id;
+  if (exceptions.some((exc) => (exc as any).recurrentTaskId === recurrentId && exc.date === dateStr)) {
     return false;
   }
   const rTask = t as RecurrentTask;
@@ -19,15 +22,8 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
     return t.date === dateStr;
   }
 
-  const subs = rTask.exceptions?.substitutions;
-  
-  // If this date is the new rescheduled date of a substitution, the recurrent task should NOT occur here, as a separate substitution task is rendered
-  if (subs && subs.some(sub => sub.newDate === dateStr)) {
-    return false;
-  }
-
-  // If this date is the original date of a substitution, the task is substituted/rescheduled, so it should NOT occur
-  if (subs && subs.some(sub => sub.originalDate === dateStr)) {
+  // On a substituted date the substitution task is rendered in place of the recurrent task
+  if (rTask.exceptions?.substitutions?.some(sub => sub.date === dateStr)) {
     return false;
   }
   
@@ -205,10 +201,11 @@ export const INITIAL_EMPLOYEES: Employee[] = [];
 
 export const INITIAL_TASKS: AnyTask[] = [];
 
-// Helper to get task color based on its recurrence type or single task
-export function getTaskColor(task: Task): 'slate' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'violet' | 'sky' | 'teal' | 'fuchsia' {
-  const rTask = task as RecurrentTask;
-  if (task.isSubstitutionTask || !rTask.isRecurrent) {
+// Helper to get task color based on its recurrence type or single task.
+// A substitution task takes the color of its recurrent task (`parent`).
+export function getTaskColor(task: Task, parent?: RecurrentTask | null): 'slate' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'violet' | 'sky' | 'teal' | 'fuchsia' {
+  const rTask = (task.isSubstitutionTask && parent ? parent : task) as RecurrentTask;
+  if (!rTask.isRecurrent) {
     return 'sky'; // single task color
   }
   switch (rTask.recurrenceType) {

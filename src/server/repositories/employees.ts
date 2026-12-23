@@ -14,10 +14,14 @@ import {
 import { describeDates, describeList, formatDay } from '../../lib/describeList';
 import { compact, HttpError, notFound } from '../http';
 import type * as v from '../validation';
-import { hasFields, stillRunning } from './shared';
+import { hasFields, listOrder, stillRunning } from './shared';
 
 export const employeeRepo = {
-  list: async () => (await db.select().from(employees).orderBy(asc(employees.createdAt))).map((r) => compact(r)),
+  /** Oldest first unless `q` says otherwise. */
+  list: async (q: v.ListSort = {}) =>
+    (await db.select().from(employees).orderBy(...listOrder(employees, q, { sortBy: 'createdAt', order: 'asc' }))).map((r) =>
+      compact(r),
+    ),
 
   get: async (id: string) => {
     const [row] = await db.select().from(employees).where(eq(employees.id, id));

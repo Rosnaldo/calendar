@@ -176,6 +176,13 @@ export const taskHistoryUpdate = taskHistoryFields
   .refine(endsBeforeMidnight, endsBeforeMidnightMsg);
 
 // ---- Query strings -----------------------------------------------------------
+/** GET of the client and employee lists: alphabetical (name) or by creation date. */
+export const listSortQuery = z.object({
+  sortBy: z.enum(['name', 'createdAt']).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+});
+export type ListSort = z.output<typeof listSortQuery>;
+
 export const dateRangeQuery = z.object({
   date: isoDay.optional(),
   from: isoDay.optional(),

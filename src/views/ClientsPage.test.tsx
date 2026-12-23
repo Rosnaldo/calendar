@@ -76,3 +76,40 @@ describe('ClientsPage - Criação de Novo Cliente', () => {
     expect(screen.queryByText('Ações')).not.toBeInTheDocument();
   });
 });
+
+describe('ClientsPage - ordenação', () => {
+  beforeEach(() => {
+    act(() => {
+      useClientStore.setState({
+        clients: [
+          { id: 'c1', name: 'Bruno', createdAt: '2022-01-01T10:00:00-03:00' },
+          { id: 'c2', name: 'Ana', createdAt: '2021-01-01T10:00:00-03:00' },
+          { id: 'c3', name: 'Carla', createdAt: '2023-01-01T10:00:00-03:00' },
+        ],
+        clientSearchQuery: '',
+      });
+    });
+  });
+
+  const names = () =>
+    [...document.querySelectorAll('#clients-table tbody tr td:first-child')].map((td) => td.textContent?.slice(2));
+
+  it('mostra a data de cadastro e ordena pelos ícones de nome e de cadastro', () => {
+    render(
+      <AppProvider>
+        <ClientsPage />
+      </AppProvider>
+    );
+    expect(screen.getByText('01/01/2022')).toBeInTheDocument();
+    expect(names()).toEqual(['Carla', 'Bruno', 'Ana']); // newest first
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar por nome' }));
+    expect(names()).toEqual(['Ana', 'Bruno', 'Carla']);
+    fireEvent.click(screen.getByRole('button', { name: /Ordenado de A a Z/ }));
+    expect(names()).toEqual(['Carla', 'Bruno', 'Ana']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar por data de cadastro' }));
+    fireEvent.click(screen.getByRole('button', { name: /Mais recentes primeiro/ }));
+    expect(names()).toEqual(['Ana', 'Bruno', 'Carla']); // oldest first
+  });
+});

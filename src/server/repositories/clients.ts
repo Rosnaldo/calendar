@@ -1,15 +1,19 @@
 import 'server-only';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db } from '../../db';
 import { clients, recurrentTasks, tasks } from '../../db/schema';
 import { describeDates, describeList, formatDay } from '../../lib/describeList';
 import { compact, HttpError, notFound } from '../http';
 import type * as v from '../validation';
-import { hasFields, stillRunning } from './shared';
+import { hasFields, listOrder, stillRunning } from './shared';
 
 export const clientRepo = {
-  list: async () => (await db.select().from(clients).orderBy(desc(clients.createdAt))).map((r) => compact(r)),
+  /** Newest first unless `q` says otherwise. */
+  list: async (q: v.ListSort = {}) =>
+    (await db.select().from(clients).orderBy(...listOrder(clients, q, { sortBy: 'createdAt', order: 'desc' }))).map((r) =>
+      compact(r),
+    ),
 
   get: async (id: string) => {
     const [row] = await db.select().from(clients).where(eq(clients.id, id));

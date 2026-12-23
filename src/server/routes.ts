@@ -10,8 +10,12 @@ import {
 } from './repositories';
 import * as v from './validation';
 
-export const clientRoutes = crudRoutes(clientRepo, { create: v.clientCreate, update: v.clientUpdate });
-export const employeeRoutes = crudRoutes(employeeRepo, { create: v.employeeCreate, update: v.employeeUpdate });
+export const clientRoutes = crudRoutes(clientRepo, { create: v.clientCreate, update: v.clientUpdate, list: v.listSortQuery });
+export const employeeRoutes = crudRoutes(employeeRepo, {
+  create: v.employeeCreate,
+  update: v.employeeUpdate,
+  list: v.listSortQuery,
+});
 export const teamRoutes = crudRoutes(teamRepo, { create: v.teamCreate, update: v.teamUpdate });
 export const taskRoutes = crudRoutes(taskRepo, { create: v.taskCreate, update: v.taskUpdate });
 export const recurrentTaskRoutes = crudRoutes(recurrentTaskRepo, {

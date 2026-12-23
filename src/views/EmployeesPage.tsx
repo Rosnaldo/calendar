@@ -8,6 +8,7 @@ import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { useCanEdit } from '../lib/session';
 import { SearchInput, matchSearchQuery } from '../components/SearchInput';
 import { Pagination, usePagination } from '../components/Pagination';
+import { SortableHeader, formatCreatedAt, sortList, useListSort } from '../components/SortableHeader';
 
 export default function EmployeesPage() {
   return (
@@ -39,7 +40,12 @@ function EmployeesPageContent() {
 
   const [deleteTargetEmployee, setDeleteTargetEmployee] = React.useState<Employee | null>(null);
 
-  const list = employees.filter((e) => matchSearchQuery([e.name, e.email, e.phone], employeeSearchQuery));
+  // Oldest first, as the server sends them.
+  const { sort, toggle: toggleSort, newRecordPage } = useListSort({ by: 'createdAt', order: 'asc' });
+  const list = sortList(
+    employees.filter((e) => matchSearchQuery([e.name, e.email, e.phone], employeeSearchQuery)),
+    sort,
+  );
   const pagination = usePagination(list);
 
   return (
@@ -85,8 +91,13 @@ function EmployeesPageContent() {
           <table id="employees-table" className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/60 text-slate-450 uppercase tracking-wider text-[10px] font-bold">
-                <th className="py-3.5 px-4 font-semibold font-sans">Nome</th>
+                <SortableHeader by="name" sort={sort} onToggle={toggleSort}>
+                  Nome
+                </SortableHeader>
                 <th className="py-3.5 px-4 font-semibold font-sans">Contato (Fone & E-mail)</th>
+                <SortableHeader by="createdAt" sort={sort} onToggle={toggleSort} className="whitespace-nowrap">
+                  Cadastro
+                </SortableHeader>
                 {canEdit && (
                   <th className="py-3.5 px-4 font-semibold text-center w-28 font-sans">Ações</th>
                 )}
@@ -97,7 +108,7 @@ function EmployeesPageContent() {
                 if (list.length === 0) {
                   return (
                     <tr>
-                      <td colSpan={3} className="py-12 text-center text-slate-500 text-xs font-medium">
+                      <td colSpan={canEdit ? 4 : 3} className="py-12 text-center text-slate-500 text-xs font-medium">
                         <div className="flex flex-col items-center gap-1.5 py-4">
                           <span className="text-xl">🔍</span>
                           <p className="font-semibold text-slate-700">Nenhum empregado encontrado com o filtro "{employeeSearchQuery}"</p>
@@ -139,6 +150,9 @@ function EmployeesPageContent() {
                           !employee.phone && <span className="text-slate-400 italic font-normal">Sem contatos</span>
                         )}
                       </div>
+                    </td>
+                    <td className="py-4 px-4 text-xs font-medium text-slate-600 whitespace-nowrap" title={employee.createdAt ? new Date(employee.createdAt).toLocaleString('pt-BR') : 'Ainda não salvo'}>
+                      {formatCreatedAt(employee.createdAt)}
                     </td>
                     {canEdit && (
                       <td className="py-4 px-4 text-center">
@@ -189,8 +203,11 @@ function EmployeesPageContent() {
         }}
         onSave={(data) => {
           handleSaveEmployee(data);
-          // A new record is added at the end of the list: show its page.
-          if (!data.id) pagination.setPage(Infinity);
+          // A new record: show its page when the sort says where it is (by date it is the newest).
+          if (!data.id) {
+            const page = newRecordPage();
+            if (page !== undefined) pagination.setPage(page);
+          }
         }}
         employee={editingEmployee}
       />

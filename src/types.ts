@@ -37,6 +37,8 @@ export interface Client {
   addressComplement?: string;
   phone?: string;
   email?: string;
+  /** ISO 8601, set by the server: missing on one not saved yet. */
+  createdAt?: string;
 }
 
 export interface Employee {
@@ -44,6 +46,8 @@ export interface Employee {
   name: string;
   email?: string;
   phone?: string;
+  /** ISO 8601, set by the server: missing on one not saved yet. */
+  createdAt?: string;
 }
 
 export interface Task {

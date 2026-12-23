@@ -8,6 +8,7 @@ import { Client } from '../types';
 import { useCanEdit } from '../lib/session';
 import { SearchInput, matchSearchQuery } from '../components/SearchInput';
 import { Pagination, usePagination } from '../components/Pagination';
+import { SortableHeader, formatCreatedAt, sortList, useListSort } from '../components/SortableHeader';
 
 export default function ClientsPage() {
   return (
@@ -38,7 +39,12 @@ function ClientsPageContent() {
 
   const [deleteTargetClient, setDeleteTargetClient] = React.useState<Client | null>(null);
 
-  const list = clients.filter((c) => matchSearchQuery([c.name, c.email, c.phone, c.address, c.addressComplement], clientSearchQuery));
+  // Newest first, as the server sends them.
+  const { sort, toggle: toggleSort, newRecordPage } = useListSort({ by: 'createdAt', order: 'desc' });
+  const list = sortList(
+    clients.filter((c) => matchSearchQuery([c.name, c.email, c.phone, c.address, c.addressComplement], clientSearchQuery)),
+    sort,
+  );
   const pagination = usePagination(list);
 
   const tableContainerRef = React.useRef<HTMLDivElement>(null);
@@ -168,9 +174,14 @@ function ClientsPageContent() {
           <table id="clients-table" className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/60 text-slate-450 uppercase tracking-wider text-[10px] font-bold">
-                <th className="py-3.5 px-4 font-semibold font-sans">Nome / Empresa</th>
+                <SortableHeader by="name" sort={sort} onToggle={toggleSort}>
+                  Nome / Empresa
+                </SortableHeader>
                 <th className="py-3.5 px-4 font-semibold font-sans">Contato (Fone & E-mail)</th>
                 <th className="py-3.5 px-4 font-semibold font-sans">Endereço de Atendimento</th>
+                <SortableHeader by="createdAt" sort={sort} onToggle={toggleSort} className="whitespace-nowrap">
+                  Cadastro
+                </SortableHeader>
                 {canEdit && (
                   <th className="py-3.5 px-4 font-semibold text-center w-28 font-sans">Ações</th>
                 )}
@@ -181,7 +192,7 @@ function ClientsPageContent() {
                 if (list.length === 0) {
                   return (
                     <tr>
-                      <td colSpan={4} className="py-12 text-center text-slate-500 text-xs font-medium">
+                      <td colSpan={canEdit ? 5 : 4} className="py-12 text-center text-slate-500 text-xs font-medium">
                         <div className="flex flex-col items-center gap-1.5 py-4">
                           <span className="text-xl">🔍</span>
                           <p className="font-semibold text-slate-700">Nenhum cliente encontrado com o filtro "{clientSearchQuery}"</p>
@@ -237,6 +248,9 @@ function ClientsPageContent() {
                         <span className="text-slate-400 italic">Não informado</span>
                       )}
                     </td>
+                    <td className="py-4 px-4 text-xs font-medium text-slate-600 whitespace-nowrap" title={client.createdAt ? new Date(client.createdAt).toLocaleString('pt-BR') : 'Ainda não salvo'}>
+                      {formatCreatedAt(client.createdAt)}
+                    </td>
                     {canEdit && (
                       <td className="py-4 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
@@ -285,8 +299,11 @@ function ClientsPageContent() {
         }}
         onSave={(data) => {
           handleSaveClient(data);
-          // A new record is added at the end of the list: show its page.
-          if (!data.id) pagination.setPage(Infinity);
+          // A new record: show its page when the sort says where it is (by date it is the newest).
+          if (!data.id) {
+            const page = newRecordPage();
+            if (page !== undefined) pagination.setPage(page);
+          }
         }}
         client={editingClient}
       />

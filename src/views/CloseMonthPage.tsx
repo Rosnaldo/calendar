@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, Loader2, Lock } from 'lucide-react';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import { useApp } from '../context/AppContext';
 import { refetchCollections } from '../app/DataLoader';
 import { dateConfig } from '../config/dateConfig';
@@ -84,7 +85,6 @@ export default function CloseMonthPage() {
       addToast('error', 'Mês não fechado', err instanceof Error ? err.message : String(err));
     } finally {
       setClosing(null);
-      setConfirming(null);
     }
   };
 
@@ -134,42 +134,21 @@ export default function CloseMonthPage() {
                   </div>
 
                   {canEdit &&
-                    (isNext ? (
-                      confirming === key ? (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-xs text-rose-600 font-semibold">
-                            {isCurrent ? 'O mês ainda não acabou. Fechar mesmo assim?' : 'Tem certeza?'}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={!!closing}
-                            onClick={() => setConfirming(null)}
-                            className="px-3 py-1.5 border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            id={`confirm-close-month-${key}`}
-                            type="button"
-                            disabled={!!closing}
-                            onClick={() => void close(key)}
-                            className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-70"
-                          >
-                            {closing === key && <Loader2 size={12} className="animate-spin" />}
-                            Fechar mês
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          id={`close-month-${key}`}
-                          type="button"
-                          onClick={() => setConfirming(key)}
-                          className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm shrink-0"
-                        >
-                          <Lock size={13} />
-                          Fechar mês
-                        </button>
-                      )
+                    (isCurrent ? (
+                      <span className="text-[11px] text-slate-400 font-sans shrink-0">
+                        Fecha após o fim do mês
+                      </span>
+                    ) : isNext ? (
+                      <button
+                        id={`close-month-${key}`}
+                        type="button"
+                        disabled={!!closing}
+                        onClick={() => setConfirming(key)}
+                        className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm shrink-0 disabled:opacity-70"
+                      >
+                        {closing === key ? <Loader2 size={13} className="animate-spin" /> : <Lock size={13} />}
+                        Fechar mês
+                      </button>
                     ) : (
                       <span className="text-[11px] text-slate-400 font-sans shrink-0">
                         Feche antes {formatMonth(openMonths[idx - 1])}
@@ -181,6 +160,22 @@ export default function CloseMonthPage() {
           </ul>
         )}
       </div>
+
+      <ConfirmDeleteModal
+        id="confirm-close-month-modal"
+        isOpen={confirming !== null}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => {
+          if (confirming) void close(confirming);
+        }}
+        title={confirming ? `Fechar ${formatMonth(confirming)}?` : 'Fechar mês?'}
+        message={
+          confirming
+            ? `Os dias de ${formatMonth(confirming)} vão para o histórico e passam a ser somente leitura. Esta ação não pode ser desfeita.`
+            : ''
+        }
+        confirmText="Fechar mês"
+      />
     </div>
   );
 }

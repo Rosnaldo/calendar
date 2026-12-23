@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CloseMonthPage from './CloseMonthPage';
 import { useApp } from '../context/AppContext';
@@ -62,11 +62,34 @@ describe('CloseMonthPage', () => {
     expect(document.querySelector('#open-month-2026-06')).toHaveTextContent('Feche antes maio de 2026');
   });
 
+  it('the month in progress cannot be closed, even as the oldest open month', () => {
+    act(() => {
+      useClosedMonthStore.getState().setClosedMonths([{ id: 'closed-month-2026-06', year: '2026', month: '06' }]);
+      useTaskStore.setState({ tasks: [], recurrentTasks: [] });
+    });
+    renderPage();
+    expect(document.querySelector('#open-month-2026-07')).toHaveTextContent('Fecha após o fim do mês');
+    expect(document.querySelector('#close-month-2026-07')).not.toBeInTheDocument();
+  });
+
+  it('asks in a modal, warning that it cannot be undone; cancelling closes nothing', () => {
+    renderPage();
+    expect(document.querySelector('#confirm-close-month-modal')).not.toBeInTheDocument();
+    fireEvent.click(document.querySelector('#close-month-2026-05')!);
+    const modal = document.querySelector('#confirm-close-month-modal') as HTMLElement;
+    expect(modal).toHaveTextContent('Fechar maio de 2026?');
+    expect(modal).toHaveTextContent('Esta ação não pode ser desfeita.');
+
+    fireEvent.click(within(modal).getByText('Cancelar'));
+    expect(document.querySelector('#confirm-close-month-modal')).not.toBeInTheDocument();
+    expect(apiSend).not.toHaveBeenCalled();
+  });
+
   it('closes a month after a confirmation, then reloads what it changed', async () => {
     renderPage();
     fireEvent.click(document.querySelector('#close-month-2026-05')!);
     expect(apiSend).not.toHaveBeenCalled();
-    fireEvent.click(document.querySelector('#confirm-close-month-2026-05')!);
+    fireEvent.click(within(document.querySelector('#confirm-close-month-modal') as HTMLElement).getByText('Fechar mês'));
 
     await waitFor(() => expect(addToast).toHaveBeenCalledWith('success', 'Mês Fechado', expect.stringContaining('Maio de 2026')));
     expect(apiSend).toHaveBeenCalledWith('POST', '/api/closed-months', { year: '2026', month: '05' });
@@ -77,7 +100,7 @@ describe('CloseMonthPage', () => {
     (hasPendingChanges as jest.Mock).mockReturnValue(true);
     renderPage();
     fireEvent.click(document.querySelector('#close-month-2026-05')!);
-    fireEvent.click(document.querySelector('#confirm-close-month-2026-05')!);
+    fireEvent.click(within(document.querySelector('#confirm-close-month-modal') as HTMLElement).getByText('Fechar mês'));
     expect(apiSend).not.toHaveBeenCalled();
     expect(addToast).toHaveBeenCalledWith('warning', 'Alterações sendo salvas', expect.any(String));
   });

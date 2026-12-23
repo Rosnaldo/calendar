@@ -55,7 +55,8 @@ export interface CloseMonthResult {
  * first occurrence after the month (or is deleted, with none left). Then the
  * month is recorded as closed, so it holds only history.
  *
- * Months are closed in order: only the oldest open month, and not a future one.
+ * Months are closed in order: only the oldest open month, and only once it
+ * has ended (never the current month or a future one).
  */
 export async function closeMonth(year: string, month: string): Promise<CloseMonthResult> {
   const key = `${year}-${month}`;
@@ -83,6 +84,9 @@ export async function closeMonth(year: string, month: string): Promise<CloseMont
 
     const currentMonth = monthKey(businessToday());
     if (key > currentMonth) throw new HttpError(400, `O mês de ${formatMonth(key)} ainda não começou`);
+    if (key === currentMonth) {
+      throw new HttpError(400, `O mês de ${formatMonth(key)} ainda não terminou: só meses passados podem ser fechados`);
+    }
     const open = listOpenMonths({
       closed,
       liveDates: [...liveTasks.map((t) => t.date), ...recurrent.map((r) => r.date)],

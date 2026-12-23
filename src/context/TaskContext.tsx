@@ -3,6 +3,7 @@ import { useApp } from './AppContext';
 import { PendingDragDetails, PendingResizeDetails, useTaskModal } from './TaskModalContext';
 import { AnyTask, Employee, ExclusionRule, RecurrentTask, Task } from '../types';
 import { formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate } from '../utils';
+import { useTaskStore } from '../store/useTaskStore';
 import { pushToast, resolveTaskName, resolveTeamMembersForDate, ToastMessage } from './appHelpers';
 
 /**
@@ -352,7 +353,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const handleDeleteTask = (id: string, onlyThisDate?: string) => {
     const taskToDelete = tasks.find((t) => t.id === id);
     if (!taskToDelete) return;
-    const deletedDay = onlyThisDate ?? (taskToDelete.isRecurrent ? undefined : taskToDelete.date);
+    // A whole recurrence is ended on the day being viewed.
+    const deletedDay = onlyThisDate ?? (taskToDelete.isRecurrent ? selectedDate : taskToDelete.date);
     if (deletedDay && isDateClosed(deletedDay)) {
       addToast('error', 'Mês Fechado', `O dia ${formatFriendlyDate(deletedDay)} está num mês fechado e não pode ser alterado.`);
       return;
@@ -396,11 +398,12 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       };
       setExceptRecurrentTasks((prev) => [...prev, newException]);
       addToast('info', 'Ocorrência Excluída', `A ocorrência de "${getTaskName(taskToDelete)}" em ${formatFriendlyDate(onlyThisDate)} foi excluída da repetição.`);
+    } else if ((taskToDelete as RecurrentTask).isRecurrent) {
+      // Never removed: ended the day before this one (saved as an update), so the days before it stay.
+      useTaskStore.getState().deleteRecurrentTask(id, selectedDate);
+      addToast('info', 'Recorrência Encerrada', `"${getTaskName(taskToDelete)}" não ocorre mais a partir de ${formatFriendlyDate(selectedDate)}.`);
     } else {
-      setTasks((prev) =>
-        prev.filter((t) => t.id !== id && !(t.isSubstitutionTask && t.recurrentTaskId === id))
-      );
-      setExceptRecurrentTasks((prev) => (prev as any[]).filter((exc) => exc.recurrentTaskId !== id));
+      setTasks((prev) => prev.filter((t) => t.id !== id));
       addToast('info', 'Tarefa Removida', `"${getTaskName(taskToDelete)}" foi excluída permanentemente.`);
     }
   };

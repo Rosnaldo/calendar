@@ -1,9 +1,12 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
-import type { RecurrentTask } from '../types';
+import { and, eq, inArray } from 'drizzle-orm';
+import type { RecurrentTask, SubstitutionRule } from '../types';
 import { db } from '../db';
-import { recurrentTasks, tasks } from '../db/schema';
+import { recurrentTasks, taskEmployees, tasks } from '../db/schema';
+import { previousDay } from '../lib/dayClosing';
+import { pastOccurrencesToFreeze } from '../lib/pastOccurrences';
 import { exclusionsOffSchedule } from '../utils';
+import { businessToday } from './businessDay';
 import { HttpError } from './http';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -41,4 +44,73 @@ export async function assertAttachedTask(tx: Tx, id: string) {
   if (!parent.exceptions?.substitutions?.some((s) => s.date === task.date)) {
     throw new HttpError(400, `A recorrência não tem substituição em ${day(task.date)}`);
   }
+}
+
+/**
+ * After a recurrence is edited, its past occurrences (up to yesterday) keep what they were:
+ * each one still without substitution or exclusion gets a substitution task with the
+ * recurrence's options from before the edit (team, client, hours, notes, employees).
+ * A substitution task of that date already there without its rule (sent by a client that had
+ * not seen the rule yet) gets the rule back instead of a second task.
+ */
+export async function freezePastOccurrences(
+  tx: Tx,
+  before: typeof recurrentTasks.$inferSelect,
+  beforeEmployeeIds: string[],
+) {
+  const [after] = await tx.select().from(recurrentTasks).where(eq(recurrentTasks.id, before.id));
+  if (!after) return;
+  const dates = pastOccurrencesToFreeze(asRecurrent(before), asRecurrent(after), previousDay(businessToday()));
+  if (!dates.length) return;
+
+  const orphans = await tx
+    .select({ id: tasks.id, originalDate: tasks.originalDate })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.recurrentTaskId, before.id),
+        eq(tasks.isSubstitutionTask, true),
+        inArray(tasks.originalDate, dates),
+      ),
+    );
+
+  const rules: SubstitutionRule[] = [];
+  const newTasks: (typeof tasks.$inferInsert)[] = [];
+  for (const date of dates) {
+    let taskId = orphans.find((t) => t.originalDate === date)?.id;
+    if (!taskId) {
+      taskId = `substitution-${before.id}-${date}-${crypto.randomUUID()}`;
+      newTasks.push({
+        id: taskId,
+        teamId: before.teamId,
+        clientId: before.clientId,
+        date,
+        startHour: before.startHour,
+        duration: before.duration,
+        clientNotes: before.clientNotes,
+        isSubstitutionTask: true,
+        recurrentTaskId: before.id,
+        originalDate: date,
+      });
+    }
+    rules.push({ id: `sub-${crypto.randomUUID()}`, taskId, date });
+  }
+
+  const CHUNK = 500;
+  for (let i = 0; i < newTasks.length; i += CHUNK) {
+    await tx.insert(tasks).values(newTasks.slice(i, i + CHUNK));
+  }
+  const links = newTasks.flatMap((t) => beforeEmployeeIds.map((employeeId) => ({ taskId: t.id!, employeeId })));
+  for (let i = 0; i < links.length; i += CHUNK) {
+    await tx.insert(taskEmployees).values(links.slice(i, i + CHUNK));
+  }
+  await tx
+    .update(recurrentTasks)
+    .set({
+      exceptions: {
+        ...after.exceptions,
+        substitutions: [...(after.exceptions?.substitutions ?? []), ...rules].sort((a, b) => a.date.localeCompare(b.date)),
+      },
+    })
+    .where(eq(recurrentTasks.id, before.id));
 }

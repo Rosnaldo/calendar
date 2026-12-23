@@ -6,7 +6,7 @@ import { recurrentTaskEmployees, recurrentTasks } from '../../db/schema';
 import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { employeeOut, hasFields, uniqueIds, type DateRange, type EmployeeRow } from './shared';
-import { assertRecurrentExceptions } from '../recurrenceExceptions';
+import { assertRecurrentExceptions, freezePastOccurrences } from '../recurrenceExceptions';
 import { assertMonthsOpen } from './closedMonths';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -71,6 +71,13 @@ export const recurrentTaskRepo = {
 
   update: async (id: string, { employees: refs, ...data }: z.output<typeof v.recurrentTaskUpdate>) => {
     await db.transaction(async (tx) => {
+      // As it was before the edit: its past occurrences keep these options.
+      const [before] = await tx.select().from(recurrentTasks).where(eq(recurrentTasks.id, id)).for('update');
+      if (!before) throw notFound('Tarefa recorrente não encontrada');
+      const beforeEmployees = await tx
+        .select({ employeeId: recurrentTaskEmployees.employeeId })
+        .from(recurrentTaskEmployees)
+        .where(eq(recurrentTaskEmployees.recurrentTaskId, id));
       const [row] = hasFields(data)
         ? await tx.update(recurrentTasks).set(data).where(eq(recurrentTasks.id, id)).returning({ id: recurrentTasks.id })
         : await tx.select({ id: recurrentTasks.id }).from(recurrentTasks).where(eq(recurrentTasks.id, id));
@@ -84,6 +91,7 @@ export const recurrentTaskRepo = {
             .values(ids.map((employeeId) => ({ recurrentTaskId: id, employeeId })));
         }
       }
+      await freezePastOccurrences(tx, before, beforeEmployees.map((e) => e.employeeId));
       // Checked on the stored row, so a partial update (e.g. new weekdays) is covered too.
       await assertRecurrentExceptions(tx, id);
       await assertRecurrenceInOpenMonths(tx, id);

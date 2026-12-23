@@ -232,7 +232,12 @@ export default function DataLoader({ children }: { children: React.ReactNode }) 
 
   const syncWithServer = useCallback(() => {
     startSync({
-      onSynced: (names) => void refetchCollections(queryClient, names),
+      // Editing a recurrence can make substitution tasks on the server (its past occurrences).
+      onSynced: (names) =>
+        void refetchCollections(
+          queryClient,
+          names.includes('recurrent-tasks') && !names.includes('tasks') ? [...names, 'tasks'] : names,
+        ),
       onFailure: (failures) => {
         latest.current.addToast(
           'error',

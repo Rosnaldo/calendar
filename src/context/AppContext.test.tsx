@@ -334,11 +334,16 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
       expect(parentOf().exceptions?.substitutions).toEqual([]);
     });
 
-    it('excluir a recorrência remove as suas tarefas de substituição', () => {
+    it('excluir a recorrência pede ao servidor para encerrá-la no dia visto, sem removê-la', () => {
       const task = renderTask();
       saveWith(task, ['2026-07-21']);
-      act(() => task().handleDeleteTask(parentOf().id));
-      expect(substitutionTasks()).toEqual([]);
+      const deleteRecurrentTask = jest.fn(() => Promise.resolve());
+      useTaskStore.setState({ deleteRecurrentTask });
+      const parent = parentOf();
+      act(() => task().handleDeleteTask(parent.id));
+      expect(deleteRecurrentTask).toHaveBeenCalledWith(parent.id, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+      expect(parentOf().id).toBe(parent.id);
+      expect(substitutionTasks()).toHaveLength(1);
     });
   });
 });

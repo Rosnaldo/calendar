@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Task, RecurrentTask, AnyTask } from '../types';
 import { INITIAL_TASKS } from '../utils';
 import { apiSend } from '../lib/api';
+import { previousDay } from '../lib/dayClosing';
 import { registerCollection, resourceSaver, text } from './sync';
 
 // Initial tasks from mocks
@@ -33,7 +34,11 @@ interface TaskStoreState {
   setRecurrentTasks: (recurrentTasks: RecurrentTask[]) => void;
   addRecurrentTask: (recurrentTask: RecurrentTask) => void;
   updateRecurrentTask: (id: string, updated: Partial<RecurrentTask>) => void;
-  deleteRecurrentTask: (id: string) => void;
+  /**
+   * "Deletes" a recurrence from `date` on: it is never removed, only ended the day before
+   * (saved as an update), so the days before it stay as they were.
+   */
+  deleteRecurrentTask: (id: string, date: string) => void;
 }
 
 export const useTaskStore = create<TaskStoreState>((set) => ({
@@ -69,11 +74,39 @@ export const useTaskStore = create<TaskStoreState>((set) => ({
     return { recurrentTasks: updatedRecurrent };
   }),
 
-  deleteRecurrentTask: (id) => set((state) => {
-    const updatedRecurrent = state.recurrentTasks.filter((t) => t.id !== id);
-    return { recurrentTasks: updatedRecurrent };
+  deleteRecurrentTask: (id, date) => set((state) => {
+    const r = state.recurrentTasks.find((t) => t.id === id);
+    if (!r) return {};
+    const end = recurrenceEndBefore(r, date);
+    return {
+      recurrentTasks: state.recurrentTasks.map((t) => (t.id === id ? endRecurrence(t, end) : t)),
+      // Its substitutions after the end go with their tasks.
+      tasks: state.tasks.filter(
+        (t) => !(t.isSubstitutionTask && t.recurrentTaskId === id && (t.originalDate ?? t.date) > end),
+      ),
+    };
   }),
 }));
+
+/** The day before `date`, or the recurrence's own earlier end: an end is never moved later. */
+export function recurrenceEndBefore(r: RecurrentTask, date: string): string {
+  const dayBefore = previousDay(date);
+  const currentEnd = r.limiteDate || r.validUntil;
+  return currentEnd && currentEnd < dayBefore ? currentEnd : dayBefore;
+}
+
+/** `r` ending on `end`, without its exclusions and substitutions after it. */
+function endRecurrence(r: RecurrentTask, end: string): RecurrentTask {
+  return {
+    ...r,
+    limiteDate: end,
+    validUntil: end,
+    exceptions: r.exceptions && {
+      substitutions: (r.exceptions.substitutions ?? []).filter((s) => s.date <= end),
+      exclusions: (r.exceptions.exclusions ?? []).filter((e) => e.date <= end),
+    },
+  };
+}
 
 /** Fields shared by single and recurrent tasks, in the API's format. */
 const taskBasePayload = (t: Task | RecurrentTask) => ({

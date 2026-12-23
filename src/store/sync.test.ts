@@ -212,3 +212,45 @@ describe('deletes the server may refuse', () => {
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /api/clients/c1']);
   });
 });
+
+it('deleting a recurrence only updates it, ending it the day before, and deletes its later substitution tasks', async () => {
+  useTaskStore.getState().setRecurrentTasks([
+    {
+      id: 'r1', teamId: 'team-1', clientId: 'c1', date: '2026-11-02', startHour: 8, duration: 2,
+      isRecurrent: true, recurrenceType: 'semanal', recurrenceWeekdays: ['Monday' as never],
+      exceptions: {
+        substitutions: [{ id: 's1', taskId: 'sub-1', date: '2026-11-16' }, { id: 's2', taskId: 'sub-2', date: '2026-12-08' }],
+        exclusions: [{ id: 'x1', date: '2026-11-09' }, { id: 'x2', date: '2026-12-14' }],
+      },
+    },
+  ]);
+  useTaskStore.getState().setTasks([
+    task({ id: 'sub-1', date: '2026-11-16', isSubstitutionTask: true, recurrentTaskId: 'r1', originalDate: '2026-11-16' }),
+    task({ id: 'sub-2', date: '2026-12-08', isSubstitutionTask: true, recurrentTaskId: 'r1', originalDate: '2026-12-08' }),
+  ]);
+  markAllSynced();
+
+  useTaskStore.getState().deleteRecurrentTask('r1', '2026-12-08');
+  await flushNow();
+
+  expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['PATCH /api/recurrent-tasks/r1', 'DELETE /api/tasks/sub-2']);
+  expect(calls[0].body).toEqual(
+    expect.objectContaining({
+      limiteDate: '2026-12-07',
+      validUntil: '2026-12-07',
+      exceptions: {
+        substitutions: [{ id: 's1', taskId: 'sub-1', date: '2026-11-16' }],
+        exclusions: [{ id: 'x1', date: '2026-11-09' }],
+      },
+    }),
+  );
+  expect(useTaskStore.getState().recurrentTasks.map((r) => r.id)).toEqual(['r1']);
+});
+
+it('deleting a recurrence never moves an earlier end later', () => {
+  useTaskStore.getState().setRecurrentTasks([
+    { id: 'r1', teamId: 'team-1', date: '2026-11-02', startHour: 8, duration: 2, isRecurrent: true, recurrenceType: 'semanal', validUntil: '2026-11-30' },
+  ]);
+  useTaskStore.getState().deleteRecurrentTask('r1', '2026-12-08');
+  expect(useTaskStore.getState().recurrentTasks[0].limiteDate).toBe('2026-11-30');
+});

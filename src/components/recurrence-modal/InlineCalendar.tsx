@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { AnyTask, Task } from '../../types';
-import { isTaskOnDate } from '../../utils';
+import { AnyTask, RecurrentTask, Task } from '../../types';
+import { isEarlierOccurrence, isTaskOnDate } from '../../utils';
 import { useRecurrenceModal } from '../../context/RecurrenceModalContext';
 import { useRecurrence } from '../../context/RecurrenceContext';
 import { useApp } from '../../context/AppContext';
@@ -81,8 +81,9 @@ interface CalendarGridProps extends InlineCalendarProps {
   /** Cancelled dates (YYYY-MM-DD). */
   exclusions?: string[];
   /**
-   * Substituted dates (YYYY-MM-DD). On an occurrence they show as a normal day (the
-   * substitution only changes its options); elsewhere, as an additional day.
+   * Substituted dates (YYYY-MM-DD). On an occurrence, or on a day before the recurrence's
+   * start that follows its pattern, they show as a normal day (the substitution only changes
+   * its options); elsewhere, as an additional day.
    */
   substitutions?: string[];
   todayStr?: string;
@@ -223,12 +224,15 @@ export function CalendarGrid({
           const formattedD = String(item.day).padStart(2, '0');
           const dateStr = `${targetYear}-${formattedM}-${formattedD}`;
 
-          const isActive = isTaskOnDate(mockTask, dateStr);
           const isExceptionCancelled = localExceptions.includes(dateStr);
+          const isSubstituted = substitutions.includes(dateStr);
+          // An occurrence from before an edit made the recurrence start later: only its substitution is left.
+          const isEarlier = isSubstituted && isEarlierOccurrence(task as RecurrentTask, dateStr);
+          const isActive = isTaskOnDate(mockTask, dateStr) || isEarlier;
           // An occurrence of the schedule alone, whatever its exceptions.
           const isOccurrence = isTaskOnDate({ ...mockTask, exceptions: { exclusions: [], substitutions: [] } } as unknown as Task, dateStr);
           // A substitution outside the occurrences: an additional day.
-          const isAddition = substitutions.includes(dateStr) && !isOccurrence;
+          const isAddition = isSubstituted && !isOccurrence && !isEarlier;
 
           let dayStyle = "text-slate-700 border-slate-50 hover:bg-slate-100 hover:border-slate-200 hover:text-slate-900 cursor-pointer";
           let titleText = `${item.day}/${targetMonth + 1}/${targetYear}`;
@@ -246,6 +250,10 @@ export function CalendarGrid({
               isSelectable = true;
               dayStyle = "bg-sky-500 text-white font-extrabold border-sky-500 cursor-pointer hover:bg-sky-600 hover:border-sky-600";
               titleText += " - Tarefa adicional (Clique para remover)";
+            } else if (isEarlier) {
+              isSelectable = true;
+              dayStyle = "bg-slate-800 text-white font-extrabold border-slate-800 cursor-pointer hover:bg-slate-700 hover:border-slate-700";
+              titleText += " - Agendado (Clique para remover)";
             } else if (!isBaseSelectable) {
               // Out of the occurrences: a click adds an additional task on that day.
               isSelectable = true;

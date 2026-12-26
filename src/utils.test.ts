@@ -1,4 +1,4 @@
-import { describeRecurrence, exclusionsOffSchedule, isRecurrenceOccurrence, isTaskOnDate } from './utils';
+import { additionalDays, describeRecurrence, exclusionsOffSchedule, isRecurrenceOccurrence, isTaskOnDate } from './utils';
 import { Weekday, type RecurrentTask, type Task } from './types';
 
 const date = '2026-12-07'; // a Monday
@@ -126,4 +126,12 @@ describe('describeRecurrence', () => {
     expect(describeRecurrence('mensal', [Weekday.Friday], '2026-07-17')).toBe('Mensal na 3ª semana aos Sextas');
     expect(describeRecurrence('mensal', [])).toBe('Mensal');
   });
+});
+
+it('additionalDays: before the start, a fortnightly recurrence counts the same alternate weeks', () => {
+  const r: RecurrentTask = {
+    ...recurrent, date: '2026-12-28', recurrenceType: 'quinzenal', recurrenceWeekdays: [Weekday.Monday],
+    exceptions: { substitutions: ['2026-11-30', '2026-12-14', '2026-12-21'].map((date) => ({ id: date, date })) },
+  };
+  expect(additionalDays(r)).toEqual(['2026-12-21']);
 });

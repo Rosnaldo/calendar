@@ -1,6 +1,7 @@
 import type { RecurrentTask } from '../types';
 import { Weekday } from '../types';
-import { pastOccurrencesToFreeze } from './pastOccurrences';
+import { additionalDays, isRecurrenceOccurrence } from '../utils';
+import { editRecurrenceFrom, pastOccurrencesToFreeze } from './pastOccurrences';
 
 // Weekly on Mondays from 2026-11-30
 const weekly = (d: Partial<RecurrentTask> = {}) =>
@@ -32,5 +33,49 @@ describe('pastOccurrencesToFreeze', () => {
 
   it('is empty for a recurrence that starts today or later', () => {
     expect(pastOccurrencesToFreeze(weekly({ date: '2026-12-28' }), weekly(), '2026-12-22')).toEqual([]);
+  });
+});
+
+describe('editRecurrenceFrom', () => {
+  const dates = (list: { date: string }[] = []) => list.map((x) => x.date);
+
+  it('keeps the earlier occurrences with the previous options and starts the edited rule from the day on', () => {
+    const { recurrence, frozenTasks } = editRecurrenceFrom(weekly(), weekly({ startHour: 10, teamId: 't2' }), '2026-12-14')!;
+    expect(frozenTasks.map((t) => [t.date, t.startHour, t.teamId])).toEqual([['2026-11-30', 8, 't1'], ['2026-12-07', 8, 't1']]);
+    expect(recurrence).toEqual(expect.objectContaining({ date: '2026-12-14', startHour: 10, teamId: 't2' }));
+    expect(dates(recurrence.exceptions?.substitutions)).toEqual(['2026-11-30', '2026-12-07']);
+    expect(additionalDays(recurrence)).toEqual([]);
+  });
+
+  it('leaves days with a substitution alone, and cancelled days cancelled', () => {
+    const exceptions = {
+      substitutions: [{ id: 's', taskId: 'own', date: '2026-11-30' }],
+      exclusions: [{ id: 'x', date: '2026-12-07' }],
+    };
+    // Moved to Tuesdays: the form drops the exclusion of the Monday
+    const edited = weekly({ recurrenceWeekdays: [Weekday.Tuesday], exceptions: { ...exceptions, exclusions: [] } });
+    const { recurrence, frozenTasks } = editRecurrenceFrom(weekly({ exceptions }), edited, '2026-12-21')!;
+    expect(dates(frozenTasks)).toEqual(['2026-12-14']);
+    expect(recurrence.date).toBe('2026-12-22');
+    expect(recurrence.exceptions?.substitutions?.[0]).toEqual(exceptions.substitutions[0]);
+    expect(isRecurrenceOccurrence(recurrence, '2026-12-15')).toBe(false); // no new Tuesday before the day
+  });
+
+  it('keeps the weeks of a fortnightly recurrence', () => {
+    const r = weekly({ recurrenceType: 'quinzenal' }); // 30/11, 14/12, 28/12
+    const { recurrence, frozenTasks } = editRecurrenceFrom(r, r, '2026-12-15')!;
+    expect(dates(frozenTasks)).toEqual(['2026-11-30', '2026-12-14']);
+    expect(recurrence.date).toBe('2026-12-28');
+  });
+
+  it('freezes nothing in closed months, nor when edited from its first day', () => {
+    const closed = (d: string) => d < '2026-12-01';
+    expect(dates(editRecurrenceFrom(weekly(), weekly(), '2026-12-14', closed)!.frozenTasks)).toEqual(['2026-12-07']);
+    const edited = weekly({ startHour: 10 });
+    expect(editRecurrenceFrom(weekly(), edited, '2026-11-30')).toEqual({ recurrence: edited, frozenTasks: [] });
+  });
+
+  it('is null with no occurrence left from the day on', () => {
+    expect(editRecurrenceFrom(weekly(), weekly({ limiteDate: '2026-12-08' }), '2026-12-14')).toBeNull();
   });
 });

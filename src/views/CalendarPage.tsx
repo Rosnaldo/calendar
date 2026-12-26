@@ -23,7 +23,7 @@ import {
   formatFriendlyDate,
   COLOR_CLASSES,
   getTaskColor,
-  isRecurrenceOccurrence,
+  additionalDays,
 } from '../utils';
 import { clientOfTask } from '../lib/clientSnapshot';
 import { Task, TeamDayEmployees, Employee, RecurrentTask, AnyTask } from '../types';
@@ -187,7 +187,7 @@ function TaskCard({ task, colIdx = 0, totalCols = 1 }: TaskCardProps) {
   const previewSubstitutions = ((previewTask as RecurrentTask).exceptions?.substitutions ?? []).map((s) => s.date);
   // Substitutions outside the occurrences are additional days (on one, it is a normal day).
   const previewAdditionalDays = (previewTask as RecurrentTask).isRecurrent
-    ? previewSubstitutions.filter((d) => !isRecurrenceOccurrence(previewTask as RecurrentTask, d))
+    ? additionalDays(previewTask as RecurrentTask)
     : [];
   const [previewYear, setPreviewYear] = React.useState(() => Number((selectedDate || task.date).slice(0, 4)));
   const [previewMonth, setPreviewMonth] = React.useState(() => Number((selectedDate || task.date).slice(5, 7)) - 1);

@@ -1,5 +1,10 @@
-import type { RecurrentTask } from '../types';
+import type { RecurrentTask, Task } from '../types';
 import { isRecurrenceOccurrence } from '../utils';
+import { nextOccurrenceAfter } from './closedMonths';
+import { previousDay } from './dayClosing';
+
+// Not crypto.randomUUID: browsers only have it over https or on localhost.
+const randomId = () => Math.random().toString(36).slice(2, 11);
 
 const nextDay = (date: string) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -25,4 +30,70 @@ export function pastOccurrencesToFreeze(before: RecurrentTask, after: RecurrentT
     if (!ruled.has(d) && isRecurrenceOccurrence(before, d)) dates.push(d);
   }
   return dates;
+}
+
+/**
+ * An edit of a recurrence (`original` → `edited`) that applies only from the day `from` on.
+ * - Each occurrence before it without a substitution gets one (`frozenTasks`) with the original
+ *   team, client, hours and notes; existing substitutions stay as they are.
+ * - The edited recurrence starts at its first occurrence from that day on, so a new schedule
+ *   adds nothing before it. Starting at an occurrence keeps its fortnightly or monthly pattern.
+ * Null when the edited recurrence has no occurrence left from that day on.
+ * Days of closed months (`isClosed`) are in history already and get nothing.
+ */
+export function editRecurrenceFrom(
+  original: RecurrentTask,
+  edited: RecurrentTask,
+  from: string,
+  isClosed: (date: string) => boolean = () => false,
+): { recurrence: RecurrentTask; frozenTasks: Task[] } | null {
+  if (from <= original.date) return { recurrence: edited, frozenTasks: [] };
+  const dayBefore = previousDay(from);
+  const start = edited.date < from ? nextOccurrenceAfter(edited, dayBefore) : edited.date;
+  if (!start) return null;
+
+  // An earlier day cancelled before stays cancelled, also when the new schedule doesn't have it
+  // (the form drops its exclusion then). It needs no exclusion: the recurrence starts later.
+  const exclusions = edited.exceptions?.exclusions ?? [];
+  const cancelled = new Set(exclusions.map((e) => e.date));
+  for (const { date } of original.exceptions?.exclusions ?? []) {
+    if (!isRecurrenceOccurrence(edited, date)) cancelled.add(date);
+  }
+  const kept = (edited.exceptions?.substitutions ?? []).filter((s) => s.date >= from || !cancelled.has(s.date));
+  const past = pastOccurrencesToFreeze(
+    original,
+    { ...edited, exceptions: { substitutions: kept, exclusions: [...cancelled].map((date) => ({ id: date, date })) } },
+    dayBefore,
+  ).filter((d) => !isClosed(d));
+
+  const rules = past.map((date) => ({ id: `sub-${randomId()}`, date }));
+  // Additional days just added before `from` are earlier days too: they get the original options.
+  const known = new Set((original.exceptions?.substitutions ?? []).map((s) => s.date));
+  const added = kept.map((s) => s.date).filter((d) => d < from && !known.has(d));
+
+  return {
+    recurrence: {
+      ...edited,
+      date: start,
+      exceptions: {
+        ...edited.exceptions,
+        substitutions: [...kept, ...rules].sort((a, b) => a.date.localeCompare(b.date)),
+        exclusions: exclusions.filter((e) => e.date >= start),
+      },
+    },
+    frozenTasks: [...past, ...added].map((date) => ({
+      id: `substitution-${original.id}-${date}-${randomId()}`,
+      teamId: original.teamId,
+      date,
+      startHour: original.startHour,
+      duration: original.duration,
+      clientId: original.clientId,
+      clientNotes: original.clientNotes,
+      isSubstitutionTask: true,
+      recurrentTaskId: edited.id,
+      originalDate: date,
+      isRecurrent: false,
+      employees: [], // the whole team of the day
+    })),
+  };
 }

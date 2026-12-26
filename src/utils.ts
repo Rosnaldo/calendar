@@ -78,7 +78,13 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
   // Recurrence ends after limiteDate or validUntil if specified
   const limitDate = rTask.limiteDate || rTask.validUntil;
   if (limitDate && dateStr > limitDate) return false;
-  
+
+  return followsPattern(rTask, dateStr);
+}
+
+/** Whether `dateStr` follows the recurrence's frequency and weekdays, also before its start. */
+function followsPattern(rTask: RecurrentTask, dateStr: string): boolean {
+  const t = rTask;
   if (rTask.recurrenceType === 'semanal' || rTask.recurrenceType === 'quinzenal') {
     const WEEKDAYS_MAP = [
       Weekday.Sunday,
@@ -112,7 +118,7 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
     const startWeek = start - new Date(start).getUTCDay() * DAY_MS;
     const currentWeek = current - dayOfWeekIdx * DAY_MS;
     const weeks = Math.round((currentWeek - startWeek) / (7 * DAY_MS));
-    return weeks >= 0 && weeks % 2 === 0;
+    return weeks % 2 === 0;
   }
 
   if (rTask.recurrenceType === 'mensal') {
@@ -140,6 +146,22 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
  */
 export function isRecurrenceOccurrence(r: RecurrentTask, dateStr: string): boolean {
   return isTaskOnDate({ ...r, isRecurrent: true, exceptions: undefined }, dateStr);
+}
+
+/**
+ * Whether `dateStr`, before the recurrence's start, follows its pattern. An edit makes the
+ * recurrence start later (see editRecurrenceFrom), leaving its earlier occurrences as
+ * substitutions: on such a day a substitution is an occurrence, not an additional day.
+ */
+export function isEarlierOccurrence(r: RecurrentTask, dateStr: string): boolean {
+  return !!r.isRecurrent && dateStr < r.date && followsPattern(r, dateStr);
+}
+
+/** Dates of the recurrence's substitutions that are not occurrences of it: its additional days. */
+export function additionalDays(r: RecurrentTask): string[] {
+  return (r.exceptions?.substitutions ?? [])
+    .map((s) => s.date)
+    .filter((d) => !isRecurrenceOccurrence(r, d) && !isEarlierOccurrence(r, d));
 }
 
 /** Dates of the recurrence's exclusions that are not occurrences of it. */

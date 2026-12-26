@@ -3,6 +3,7 @@ import { AppProvider } from './AppContext';
 import { TaskModalProvider, useTaskModal } from './TaskModalContext';
 import { TaskProvider, useTask } from './TaskContext';
 import { useTaskStore } from '../store/useTaskStore';
+import { useAppDayStore } from '../store/useAppDayStore';
 import { RecurrentTask, Task, Weekday } from '../types';
 import { getTaskColor } from '../utils';
 
@@ -16,6 +17,7 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
     
     // Set initial store state with a recurrent task
     act(() => {
+      useAppDayStore.setState({ selectedDate: '2026-07-17' });
       useTaskStore.setState({
         tasks: [],
         recurrentTasks: [
@@ -322,6 +324,23 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
       const parent = parentOf();
       expect(parent.startHour).toBe(9);
       expect(substitutionTasks().map((t) => [t.date, t.recurrentTaskId, t.startHour])).toEqual([['2026-07-21', parent.id, 14.5]]);
+    });
+
+    it('editar a recorrência num dia só altera as ocorrências desse dia em diante', () => {
+      const task = renderTask();
+      saveWith(task, ['2026-07-24']); // already has its own card
+      const own = substitutionTasks()[0];
+      act(() => useAppDayStore.setState({ selectedDate: '2026-08-07' }));
+      saveWith(task, ['2026-07-24'], { startHour: 9, teamId: 'team-2', clientNotes: 'Nova' });
+
+      const parent = parentOf();
+      expect(parent).toEqual(expect.objectContaining({ date: '2026-08-07', startHour: 9, teamId: 'team-2' }));
+      const subs = substitutionTasks().sort((a, b) => a.date.localeCompare(b.date));
+      expect(subs.map((t) => [t.date, t.startHour, t.teamId, t.clientNotes, t.recurrentTaskId])).toEqual(
+        ['2026-07-17', '2026-07-24', '2026-07-31'].map((d) => [d, 14.5, 'team-1', 'Limpeza semanal', parent.id])
+      );
+      expect(subs[1].id).toBe(own.id);
+      expect(parent.exceptions?.substitutions?.map((s) => s.taskId)).toEqual(subs.map((t) => t.id));
     });
 
     it('excluir a tarefa de substituição remove a regra da recorrência', () => {

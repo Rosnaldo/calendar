@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import JSZip from 'jszip';
 import { RecurrentTask, Weekday, SubstitutionRule } from '../types';
-import { getTimeSlots, formatFriendlyDate, isRecurrenceOccurrence } from '../utils';
+import { additionalDays, getTimeSlots, formatFriendlyDate, isRecurrenceOccurrence } from '../utils';
+import { nextOccurrenceAfter } from '../lib/closedMonths';
+import { previousDay } from '../lib/dayClosing';
 import { useApp } from './AppContext';
 import { useRecurrenceModal } from './RecurrenceModalContext';
 
@@ -361,6 +363,13 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     setCurrentStep(2);
   };
 
+  /** An edit applies from the day being viewed (`defaultDate`) on: the rule must still occur then. */
+  const endsBeforeEdit = () =>
+    !!task &&
+    !!defaultDate &&
+    date < defaultDate &&
+    !nextOccurrenceAfter(formSchedule(), previousDay(defaultDate));
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (currentStep === 1) {
@@ -375,6 +384,10 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       }
       if (isRecurrent && limiteDate && date && limiteDate < date) {
         setErrorMsg('A data limite não pode ser anterior à data do serviço.');
+        return;
+      }
+      if (endsBeforeEdit()) {
+        setErrorMsg(`A recorrência precisa ter ao menos uma ocorrência a partir de ${formatFriendlyDate(defaultDate)}.`);
         return;
       }
       setErrorMsg(null);
@@ -394,6 +407,11 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
 
     if (isRecurrent && limiteDate && date && limiteDate < date) {
       setErrorMsg('A data limite não pode ser anterior à data do serviço.');
+      return;
+    }
+
+    if (isRecurrent && endsBeforeEdit()) {
+      setErrorMsg(`A recorrência precisa ter ao menos uma ocorrência a partir de ${formatFriendlyDate(defaultDate)}.`);
       return;
     }
 
@@ -516,9 +534,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         addDateToExceptions,
         toggleDateInExceptions,
         toggleExceptionDay,
-        additionalDays: localSubstitutions
-          .map((sub) => sub.date)
-          .filter((d) => !isRecurrenceOccurrence(formSchedule(), d)),
+        additionalDays: additionalDays(formSchedule()),
         getShortFriendly,
         handleSubmit,
         handleNextStep,

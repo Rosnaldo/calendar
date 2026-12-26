@@ -4,6 +4,7 @@ import { PendingDragDetails, PendingResizeDetails, useTaskModal } from './TaskMo
 import { AnyTask, Employee, ExclusionRule, RecurrentTask, Task } from '../types';
 import { formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate } from '../utils';
 import { useTaskStore } from '../store/useTaskStore';
+import { editRecurrenceFrom } from '../lib/pastOccurrences';
 import { pushToast, resolveTaskName, resolveTeamMembersForDate, ToastMessage } from './appHelpers';
 
 /**
@@ -100,6 +101,24 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     taskData: Omit<Task, 'id' | 'employees'> & { id?: string; employees?: Employee[] },
     exceptionDates?: string[]
   ): boolean => {
+    // Editing a recurrence applies from the day being viewed on: the occurrences before it are
+    // kept as substitutions with the previous options.
+    const editedRecurrence = taskData.isRecurrent
+      ? (tasks.find((t) => t.id === taskData.id && (t as RecurrentTask).isRecurrent) as RecurrentTask | undefined)
+      : undefined;
+    let frozenTasks: Task[] = [];
+    if (editedRecurrence) {
+      const edit = editRecurrenceFrom(editedRecurrence, taskData as RecurrentTask, selectedDate, isDateClosed);
+      if (!edit) {
+        addToast('error', 'Recorrência Sem Ocorrências', `A recorrência não teria nenhuma ocorrência a partir de ${formatFriendlyDate(selectedDate)}.`);
+        return false;
+      }
+      const { recurrence } = edit;
+      frozenTasks = edit.frozenTasks;
+      taskData = { ...taskData, ...recurrence, employees: taskData.employees };
+      exceptionDates = exceptionDates?.filter((d) => recurrence.exceptions?.exclusions?.some((e) => e.date === d));
+    }
+
     // Tasks live only in open months: a closed month holds history, which is not edited.
     const changedDate = taskData.isSubstitutionTask && taskData.originalDate ? taskData.originalDate : taskData.date;
     if (isDateClosed(changedDate)) {
@@ -129,29 +148,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           ? taskData.id
           : `substitution-${taskData.recurrentTaskId}-${taskData.originalDate}-${Math.random().toString(36).substr(2, 5)}`)
       : (taskData.id || 'task-' + Math.random().toString(36).substr(2, 9));
-    let isSplitting = false;
-    let oldTaskId = '';
-    let cutoffDate = '';
-
-    let tempTasks = [...tasks];
-
-    if (isEditing && taskData.id) {
-      const original = tasks.find(t => t.id === taskData.id);
-      if (original && (original as RecurrentTask).isRecurrent) {
-        isSplitting = true;
-        oldTaskId = taskData.id;
-        
-        const d = new Date(taskData.date + 'T12:00:00');
-        d.setDate(d.getDate() - 1);
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
-        cutoffDate = `${yyyy}-${mm}-${dd}`;
-
-        tempTasks = tempTasks.map((t) => (t.id === oldTaskId ? { ...t, validUntil: cutoffDate } as RecurrentTask : t));
-        finalTaskId = 'task-' + Math.random().toString(36).substr(2, 9);
-      }
-    }
+    // An edited recurrence is saved under a new id, in place of the old one.
+    const isSplitting = isEditing && !!editedRecurrence;
+    const oldTaskId = isSplitting ? editedRecurrence.id : '';
+    if (isSplitting) finalTaskId = 'task-' + Math.random().toString(36).substr(2, 9);
 
     const uniqueExceptionDates = exceptionDates ? Array.from(new Set(exceptionDates)) : undefined;
 
@@ -177,12 +177,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       ];
     }
 
-    if (isSplitting) {
-      setTasks((prev) =>
-        prev.map((t) => (t.id === oldTaskId ? { ...t, validUntil: cutoffDate } as RecurrentTask : t))
-      );
-    }
-
     const assignedTeamId = taskData.teamId;
     const isRec = taskData.isRecurrent;
     let taskEmployees: Employee[] = taskData.employees || [];
@@ -204,9 +198,9 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     const endA = taskData.startHour + taskData.duration;
     
     // Get all other tasks on the same date (excluding this saved task)
-    const otherTasksOnDay = tempTasks.filter(t => 
+    const otherTasksOnDay = tasks.filter(t => 
       isTaskOnDate(t, taskData.date, updatedExceptions) && 
-      t.id !== (isSplitting ? undefined : (isNewSubstitution ? undefined : taskData.id))
+      t.id !== (isNewSubstitution ? undefined : taskData.id)
     );
 
     for (const existingTask of otherTasksOnDay) {
@@ -288,6 +282,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
               ? { ...t, recurrentTaskId: savedTask.id }
               : t
           );
+          prev = [...prev, ...frozenTasks.map((t) => ({ ...t, recurrentTaskId: savedTask.id }))];
         }
 
         const updated = prev.map((t) => (t.id === taskData.id ? savedTask : t));

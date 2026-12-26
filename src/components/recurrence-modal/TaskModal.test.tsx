@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import RecurrentRulesModal from './TaskModal';
 import { Weekday } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useAppDayStore } from '../../store/useAppDayStore';
 
 // Mock AppContext
 jest.mock('../../context/AppContext', () => ({
@@ -726,12 +727,12 @@ describe('RecurrentRulesModal - data de referência no título', () => {
     (useApp as jest.Mock).mockReturnValue({ TODAY_DATE: '2026-07-17', isDateClosed: () => false });
   });
 
-  const renderModal = (task: unknown) =>
+  const renderModal = (task: unknown, onSave: jest.Mock = jest.fn()) =>
     render(
       <RecurrentRulesModal
         isOpen={true}
         onClose={jest.fn()}
-        onSave={jest.fn()}
+        onSave={onSave}
         task={task as never}
         teams={[{ id: 'team-1', name: 'Equipe Alfa', color: 'sky', slug: 'equipe-alfa' } as never]}
         clients={[{ id: 'client-1', name: 'Cliente Residencial' }]}
@@ -751,6 +752,29 @@ describe('RecurrentRulesModal - data de referência no título', () => {
     const chip = document.querySelector('#task-modal-reference-date')!;
     expect(title).toContainElement(chip as HTMLElement);
     expect(chip).toHaveTextContent('24/07/2026'); // the calendar's day, not the rule's start
+  });
+
+  it.each([
+    ['depois do início da regra', '2026-07-17', '23'],
+    ['antes do início da regra', '2026-07-31', '30'],
+  ])('ao editar, a data de referência pode ser a data limite: %s', (_, date, refused) => {
+    useAppDayStore.setState({ selectedDate: '2026-07-24' }); // the month the picker opens on
+    const onSave = jest.fn().mockReturnValue(true);
+    renderModal({
+      id: 'task-recurrent-1', clientId: 'client-1', teamId: 'team-1', date, startHour: 9, duration: 2,
+      isRecurrent: true, recurrenceType: 'semanal', recurrenceWeekdays: [Weekday.Friday], employees: [],
+    }, onSave);
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('Selecionar data'));
+    const day = (d: string) =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('button.h-9')).find((b) => b.textContent === d)!;
+    expect(day(refused)).toBeDisabled();
+    expect(day('24')).not.toBeDisabled();
+    fireEvent.click(day('24'));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('Salvar'));
+    expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ date, limiteDate: '2026-07-24' }));
   });
 
   it('ao criar, não mostra a data de referência', () => {

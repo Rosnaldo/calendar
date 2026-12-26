@@ -154,7 +154,8 @@ export function isRecurrenceOccurrence(r: RecurrentTask, dateStr: string): boole
  * substitutions: on such a day a substitution is an occurrence, not an additional day.
  */
 export function isEarlierOccurrence(r: RecurrentTask, dateStr: string): boolean {
-  return !!r.isRecurrent && dateStr < r.date && followsPattern(r, dateStr);
+  const limit = r.limiteDate || r.validUntil;
+  return !!r.isRecurrent && dateStr < r.date && !(limit && dateStr > limit) && followsPattern(r, dateStr);
 }
 
 /** Dates of the recurrence's substitutions that are not occurrences of it: its additional days. */

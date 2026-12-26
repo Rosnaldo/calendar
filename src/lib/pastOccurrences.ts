@@ -38,7 +38,8 @@ export function pastOccurrencesToFreeze(before: RecurrentTask, after: RecurrentT
  *   team, client, hours and notes; existing substitutions stay as they are.
  * - The edited recurrence starts at its first occurrence from that day on, so a new schedule
  *   adds nothing before it. Starting at an occurrence keeps its fortnightly or monthly pattern.
- * Null when the edited recurrence has no occurrence left from that day on.
+ * Its limit may leave it with no occurrence from that day on: it then starts after its limit,
+ * so it has none. Null when the limit is before that day, which would change earlier days.
  * Days of closed months (`isClosed`) are in history already and get nothing.
  */
 export function editRecurrenceFrom(
@@ -49,7 +50,12 @@ export function editRecurrenceFrom(
 ): { recurrence: RecurrentTask; frozenTasks: Task[] } | null {
   if (from <= original.date) return { recurrence: edited, frozenTasks: [] };
   const dayBefore = previousDay(from);
-  const start = edited.date < from ? nextOccurrenceAfter(edited, dayBefore) : edited.date;
+  const limit = edited.limiteDate || edited.validUntil;
+  if (limit && limit < from) return null;
+  const start =
+    edited.date < from
+      ? nextOccurrenceAfter({ ...edited, limiteDate: undefined, validUntil: undefined }, dayBefore)
+      : edited.date;
   if (!start) return null;
 
   // An earlier day cancelled before stays cancelled, also when the new schedule doesn't have it

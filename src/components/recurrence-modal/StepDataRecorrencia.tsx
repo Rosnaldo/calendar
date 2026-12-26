@@ -24,6 +24,8 @@ const StepDataRecorrencia: React.FC = () => {
     setRecurrenceWeekdays,
     limiteDate,
     setLimiteDate,
+    isLimitAllowed,
+    limitError,
     serviceDateWeekday,
     WEEKDAY_ORDER,
   } = useRecurrence();
@@ -175,10 +177,10 @@ const StepDataRecorrencia: React.FC = () => {
               fullWidth
               value={limiteDate}
               disabled={readOnly}
-              isDateSelectable={(dateStr) => !date || dateStr >= date}
+              isDateSelectable={isLimitAllowed}
               onChange={(val) => {
-                if (date && val && val < date) {
-                  setErrorMsg('A data limite não pode ser anterior à data do serviço.');
+                if (val && !isLimitAllowed(val)) {
+                  setErrorMsg(limitError);
                   return;
                 }
                 setLimiteDate(val);

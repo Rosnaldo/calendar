@@ -75,7 +75,19 @@ describe('editRecurrenceFrom', () => {
     expect(editRecurrenceFrom(weekly(), edited, '2026-11-30')).toEqual({ recurrence: edited, frozenTasks: [] });
   });
 
-  it('is null with no occurrence left from the day on', () => {
+  it('can end on the day itself, with or without an occurrence on it', () => {
+    const on = editRecurrenceFrom(weekly(), weekly({ limiteDate: '2026-12-14' }), '2026-12-14')!;
+    expect(on.recurrence).toEqual(expect.objectContaining({ date: '2026-12-14', limiteDate: '2026-12-14' }));
+    expect(isRecurrenceOccurrence(on.recurrence, '2026-12-14')).toBe(true);
+    expect(isRecurrenceOccurrence(on.recurrence, '2026-12-21')).toBe(false);
+
+    const tuesdays = weekly({ limiteDate: '2026-12-14', recurrenceWeekdays: [Weekday.Tuesday] });
+    const off = editRecurrenceFrom(weekly(), tuesdays, '2026-12-14')!;
+    expect(dates(off.frozenTasks)).toEqual(['2026-11-30', '2026-12-07']);
+    for (const d of ['2026-12-01', '2026-12-08', '2026-12-15']) expect(isRecurrenceOccurrence(off.recurrence, d)).toBe(false);
+  });
+
+  it('is null with a limit before the day', () => {
     expect(editRecurrenceFrom(weekly(), weekly({ limiteDate: '2026-12-08' }), '2026-12-14')).toBeNull();
   });
 });

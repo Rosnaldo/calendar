@@ -2,8 +2,6 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import JSZip from 'jszip';
 import { RecurrentTask, Weekday, SubstitutionRule } from '../types';
 import { additionalDays, getTimeSlots, formatFriendlyDate, isRecurrenceOccurrence } from '../utils';
-import { nextOccurrenceAfter } from '../lib/closedMonths';
-import { previousDay } from '../lib/dayClosing';
 import { useApp } from './AppContext';
 import { useRecurrenceModal } from './RecurrenceModalContext';
 
@@ -41,6 +39,9 @@ interface RecurrenceContextType {
   setRecurrenceWeekdays: React.Dispatch<React.SetStateAction<Weekday[]>>;
   limiteDate: string;
   setLimiteDate: React.Dispatch<React.SetStateAction<string>>;
+  /** Whether the limit date can be `limit`; `limitError` says why not. */
+  isLimitAllowed: (limit: string) => boolean;
+  limitError: string;
   showExceptionsStep: boolean;
 
   localExceptions: string[];
@@ -363,12 +364,19 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     setCurrentStep(2);
   };
 
-  /** An edit applies from the day being viewed (`defaultDate`) on: the rule must still occur then. */
-  const endsBeforeEdit = () =>
-    !!task &&
-    !!defaultDate &&
-    date < defaultDate &&
-    !nextOccurrenceAfter(formSchedule(), previousDay(defaultDate));
+  /**
+   * The limit is on or after the service date. An edit applies from the day being viewed
+   * (`defaultDate`, the reference date) on, so its limit is not before that day either; that
+   * day itself is always allowed: the recurrence ends on it.
+   */
+  const isLimitAllowed = (limit: string) => {
+    const reference = task ? defaultDate : '';
+    return (!!reference && limit === reference) || (limit >= date && limit >= reference);
+  };
+  const limitError =
+    task && defaultDate > date
+      ? `A data limite não pode ser anterior à data de referência (${formatFriendlyDate(defaultDate)}).`
+      : 'A data limite não pode ser anterior à data do serviço.';
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -382,12 +390,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência.');
         return;
       }
-      if (isRecurrent && limiteDate && date && limiteDate < date) {
-        setErrorMsg('A data limite não pode ser anterior à data do serviço.');
-        return;
-      }
-      if (endsBeforeEdit()) {
-        setErrorMsg(`A recorrência precisa ter ao menos uma ocorrência a partir de ${formatFriendlyDate(defaultDate)}.`);
+      if (isRecurrent && limiteDate && !isLimitAllowed(limiteDate)) {
+        setErrorMsg(limitError);
         return;
       }
       setErrorMsg(null);
@@ -405,13 +409,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
-    if (isRecurrent && limiteDate && date && limiteDate < date) {
-      setErrorMsg('A data limite não pode ser anterior à data do serviço.');
-      return;
-    }
-
-    if (isRecurrent && endsBeforeEdit()) {
-      setErrorMsg(`A recorrência precisa ter ao menos uma ocorrência a partir de ${formatFriendlyDate(defaultDate)}.`);
+    if (isRecurrent && limiteDate && !isLimitAllowed(limiteDate)) {
+      setErrorMsg(limitError);
       return;
     }
 
@@ -520,6 +519,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setRecurrenceWeekdays,
         limiteDate,
         setLimiteDate,
+        isLimitAllowed,
+        limitError,
         showExceptionsStep,
 
         localExceptions,

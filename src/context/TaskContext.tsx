@@ -110,7 +110,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     if (editedRecurrence) {
       const edit = editRecurrenceFrom(editedRecurrence, taskData as RecurrentTask, selectedDate, isDateClosed);
       if (!edit) {
-        addToast('error', 'Recorrência Sem Ocorrências', `A recorrência não teria nenhuma ocorrência a partir de ${formatFriendlyDate(selectedDate)}.`);
+        addToast('error', 'Data Limite Inválida', `A data limite não pode ser anterior à data de referência (${formatFriendlyDate(selectedDate)}).`);
         return false;
       }
       const { recurrence } = edit;

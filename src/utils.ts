@@ -72,14 +72,18 @@ export function isTaskOnDate(t: AnyTask, dateStr: string, exceptions: ExclusionR
     return false;
   }
   
-  // Recurrence starts on or after the task's base creation/date
-  if (dateStr < t.date) return false;
+  if (dateStr < recurrenceStart(rTask)) return false;
 
-  // Recurrence ends after limiteDate or validUntil if specified
-  const limitDate = rTask.limiteDate || rTask.validUntil;
+  // Recurrence ends after endAt or validUntil if specified
+  const limitDate = rTask.endAt || rTask.validUntil;
   if (limitDate && dateStr > limitDate) return false;
 
   return followsPattern(rTask, dateStr);
+}
+
+/** First day the recurrence applies: its service date, unless `startFrom` is set. */
+export function recurrenceStart(r: Pick<RecurrentTask, 'date' | 'startFrom'>): string {
+  return r.startFrom || r.date;
 }
 
 /** Whether `dateStr` follows the recurrence's frequency and weekdays, also before its start. */
@@ -154,8 +158,8 @@ export function isRecurrenceOccurrence(r: RecurrentTask, dateStr: string): boole
  * substitutions: on such a day a substitution is an occurrence, not an additional day.
  */
 export function isEarlierOccurrence(r: RecurrentTask, dateStr: string): boolean {
-  const limit = r.limiteDate || r.validUntil;
-  return !!r.isRecurrent && dateStr < r.date && !(limit && dateStr > limit) && followsPattern(r, dateStr);
+  const limit = r.endAt || r.validUntil;
+  return !!r.isRecurrent && dateStr < recurrenceStart(r) && !(limit && dateStr > limit) && followsPattern(r, dateStr);
 }
 
 /** Dates of the recurrence's substitutions that are not occurrences of it: its additional days. */
@@ -457,8 +461,9 @@ export function buildRecurrentTask(d?: Partial<RecurrentTask>): RecurrentTask {
     recurrenceType: d?.recurrenceType ?? 'semanal',
     recurrenceWeekdays: d?.recurrenceWeekdays ?? [Weekday.Monday],
     completedDates: d?.completedDates ?? [],
-    limiteDate: d?.limiteDate,
-    validUntil: d?.validUntil || d?.limiteDate,
+    startFrom: d?.startFrom,
+    endAt: d?.endAt,
+    validUntil: d?.validUntil || d?.endAt,
     exceptions: d?.exceptions ?? { substitutions: [], exclusions: [] }
   };
 }

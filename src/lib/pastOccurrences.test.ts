@@ -42,7 +42,7 @@ describe('editRecurrenceFrom', () => {
   it('keeps the earlier occurrences with the previous options and starts the edited rule from the day on', () => {
     const { recurrence, frozenTasks } = editRecurrenceFrom(weekly(), weekly({ startHour: 10, teamId: 't2' }), '2026-12-14')!;
     expect(frozenTasks.map((t) => [t.date, t.startHour, t.teamId])).toEqual([['2026-11-30', 8, 't1'], ['2026-12-07', 8, 't1']]);
-    expect(recurrence).toEqual(expect.objectContaining({ date: '2026-12-14', startHour: 10, teamId: 't2' }));
+    expect(recurrence).toEqual(expect.objectContaining({ date: '2026-11-30', startFrom: '2026-12-14', startHour: 10, teamId: 't2' }));
     expect(dates(recurrence.exceptions?.substitutions)).toEqual(['2026-11-30', '2026-12-07']);
     expect(additionalDays(recurrence)).toEqual([]);
   });
@@ -56,7 +56,7 @@ describe('editRecurrenceFrom', () => {
     const edited = weekly({ recurrenceWeekdays: [Weekday.Tuesday], exceptions: { ...exceptions, exclusions: [] } });
     const { recurrence, frozenTasks } = editRecurrenceFrom(weekly({ exceptions }), edited, '2026-12-21')!;
     expect(dates(frozenTasks)).toEqual(['2026-12-14']);
-    expect(recurrence.date).toBe('2026-12-22');
+    expect(recurrence.startFrom).toBe('2026-12-21');
     expect(recurrence.exceptions?.substitutions?.[0]).toEqual(exceptions.substitutions[0]);
     expect(isRecurrenceOccurrence(recurrence, '2026-12-15')).toBe(false); // no new Tuesday before the day
   });
@@ -65,7 +65,8 @@ describe('editRecurrenceFrom', () => {
     const r = weekly({ recurrenceType: 'quinzenal' }); // 30/11, 14/12, 28/12
     const { recurrence, frozenTasks } = editRecurrenceFrom(r, r, '2026-12-15')!;
     expect(dates(frozenTasks)).toEqual(['2026-11-30', '2026-12-14']);
-    expect(recurrence.date).toBe('2026-12-28');
+    expect(recurrence).toEqual(expect.objectContaining({ date: '2026-11-30', startFrom: '2026-12-15' }));
+    expect(['2026-12-14', '2026-12-21', '2026-12-28'].filter((d) => isRecurrenceOccurrence(recurrence, d))).toEqual(['2026-12-28']);
   });
 
   it('freezes nothing in closed months, nor when edited from its first day', () => {
@@ -76,18 +77,25 @@ describe('editRecurrenceFrom', () => {
   });
 
   it('can end on the day itself, with or without an occurrence on it', () => {
-    const on = editRecurrenceFrom(weekly(), weekly({ limiteDate: '2026-12-14' }), '2026-12-14')!;
-    expect(on.recurrence).toEqual(expect.objectContaining({ date: '2026-12-14', limiteDate: '2026-12-14' }));
+    const on = editRecurrenceFrom(weekly(), weekly({ endAt: '2026-12-14' }), '2026-12-14')!;
+    expect(on.recurrence).toEqual(expect.objectContaining({ startFrom: '2026-12-14', endAt: '2026-12-14' }));
     expect(isRecurrenceOccurrence(on.recurrence, '2026-12-14')).toBe(true);
     expect(isRecurrenceOccurrence(on.recurrence, '2026-12-21')).toBe(false);
 
-    const tuesdays = weekly({ limiteDate: '2026-12-14', recurrenceWeekdays: [Weekday.Tuesday] });
+    const tuesdays = weekly({ endAt: '2026-12-14', recurrenceWeekdays: [Weekday.Tuesday] });
     const off = editRecurrenceFrom(weekly(), tuesdays, '2026-12-14')!;
     expect(dates(off.frozenTasks)).toEqual(['2026-11-30', '2026-12-07']);
     for (const d of ['2026-12-01', '2026-12-08', '2026-12-15']) expect(isRecurrenceOccurrence(off.recurrence, d)).toBe(false);
   });
 
+  it('a later start picked for the edited rule is kept, and earlier occurrences up to the day stay', () => {
+    const edited = weekly({ date: '2026-12-28', startFrom: '2026-12-28' });
+    const { recurrence, frozenTasks } = editRecurrenceFrom(weekly(), edited, '2026-12-14')!;
+    expect(dates(frozenTasks)).toEqual(['2026-11-30', '2026-12-07']);
+    expect(recurrence.startFrom).toBe('2026-12-28');
+  });
+
   it('is null with a limit before the day', () => {
-    expect(editRecurrenceFrom(weekly(), weekly({ limiteDate: '2026-12-08' }), '2026-12-14')).toBeNull();
+    expect(editRecurrenceFrom(weekly(), weekly({ endAt: '2026-12-08' }), '2026-12-14')).toBeNull();
   });
 });

@@ -49,6 +49,6 @@ export function dateFilters(
 
 /** Recurrences that have not ended. No screen shows the ended ones. */
 export function stillRunning(): SQL {
-  const lastDay = sql`coalesce(${recurrentTasks.limiteDate}, ${recurrentTasks.validUntil})`;
+  const lastDay = sql`coalesce(${recurrentTasks.endAt}, ${recurrentTasks.validUntil})`;
   return sql`(${lastDay} is null or ${lastDay} >= ${businessToday()})`;
 }

@@ -7,6 +7,7 @@ import { compact, notFound } from '../http';
 import type * as v from '../validation';
 import { employeeOut, hasFields, uniqueIds, type DateRange, type EmployeeRow } from './shared';
 import { assertRecurrentExceptions, freezePastOccurrences } from '../recurrenceExceptions';
+import { recurrenceStart } from '../../utils';
 import { assertMonthsOpen } from './closedMonths';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -14,12 +15,12 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /** A recurrence starts, and has its exceptions, only in open months. Checked on the stored row. */
 async function assertRecurrenceInOpenMonths(tx: Tx, id: string) {
   const [r] = await tx
-    .select({ date: recurrentTasks.date, exceptions: recurrentTasks.exceptions })
+    .select({ date: recurrentTasks.date, startFrom: recurrentTasks.startFrom, exceptions: recurrentTasks.exceptions })
     .from(recurrentTasks)
     .where(eq(recurrentTasks.id, id));
   if (!r) return;
   const rules = [...(r.exceptions?.exclusions ?? []), ...(r.exceptions?.substitutions ?? [])];
-  await assertMonthsOpen(tx, [r.date, ...rules.map((x) => x.date)], 'Tarefa recorrente não pode ser alterada');
+  await assertMonthsOpen(tx, [recurrenceStart({ date: r.date, startFrom: r.startFrom ?? undefined }), ...rules.map((x) => x.date)], 'Tarefa recorrente não pode ser alterada');
 }
 
 const recurrentWith = { recurrentTaskEmployees: { with: { employee: true } } } as const;

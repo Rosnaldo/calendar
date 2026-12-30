@@ -8,7 +8,7 @@ import { HttpError } from './http';
 // Weekly on Mondays from 2026-11-30
 const recurrent = (subDates: string[], excDates: string[] = []) => ({
   id: 'r1', date: '2026-11-30', recurrenceType: 'semanal', recurrenceWeekdays: ['Monday'],
-  limiteDate: null, validUntil: null,
+  endAt: null, validUntil: null,
   exceptions: {
     substitutions: subDates.map((date, i) => ({ id: `s${i}`, taskId: `t${i}`, date })),
     exclusions: excDates.map((date, i) => ({ id: `x${i}`, date })),

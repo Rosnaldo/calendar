@@ -94,7 +94,12 @@ export interface RecurrentTask extends Omit<Task, 'employees'> {
   completedDates?: string[]; // dates of completed instances
   validUntil?: string; // date limit for the recurrence (YYYY-MM-DD)
   employees?: Employee[]; // usually resolved per day from the team's members
-  limiteDate?: string; // date limit for the recurrence (YYYY-MM-DD)
+  /**
+   * First day the recurrence applies (YYYY-MM-DD). `date`, the service date, only sets its
+   * pattern (which weeks or day of the month): editing it from a day on moves `startFrom`.
+   */
+  startFrom?: string;
+  endAt?: string; // last day the recurrence applies (YYYY-MM-DD)
   exceptions?: {
     substitutions?: SubstitutionRule[];
     exclusions?: ExclusionRule[];

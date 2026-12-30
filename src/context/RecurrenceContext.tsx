@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import JSZip from 'jszip';
 import { RecurrentTask, Weekday, SubstitutionRule } from '../types';
-import { additionalDays, getTimeSlots, formatFriendlyDate, isRecurrenceOccurrence } from '../utils';
+import { additionalDays, getTimeSlots, formatFriendlyDate, isRecurrenceOccurrence, recurrenceStart } from '../utils';
 import { useApp } from './AppContext';
 import { useRecurrenceModal } from './RecurrenceModalContext';
 
@@ -14,6 +14,8 @@ const WEEKDAY_ORDER = [
   Weekday.Friday,
   Weekday.Saturday
 ];
+
+const weekdayOf = (date: string) => WEEKDAY_ORDER[new Date(`${date}T12:00:00Z`).getUTCDay()];
 
 interface RecurrenceContextType {
   // Task form state
@@ -37,11 +39,19 @@ interface RecurrenceContextType {
   setRecurrenceType: React.Dispatch<React.SetStateAction<'semanal' | 'quinzenal' | 'mensal'>>;
   recurrenceWeekdays: Weekday[];
   setRecurrenceWeekdays: React.Dispatch<React.SetStateAction<Weekday[]>>;
-  limiteDate: string;
-  setLimiteDate: React.Dispatch<React.SetStateAction<string>>;
-  /** Whether the limit date can be `limit`; `limitError` says why not. */
-  isLimitAllowed: (limit: string) => boolean;
-  limitError: string;
+  /** First day the recurrence applies: see RecurrentTask.startFrom. */
+  startFrom: string;
+  endAt: string;
+  setEndAt: React.Dispatch<React.SetStateAction<string>>;
+  /** Edit form: the days the recurrence applies, from `start` to `end` ('' for no end). */
+  setRange: (start: string, end: string) => void;
+  /** Edit form: an edit applies from the day being viewed on, so it can't start before it. */
+  isStartAllowed: (date: string) => boolean;
+  /**
+   * Occurrences before the day an edit applies from: they stay as they are, whatever the
+   * schedule in the form, unless cancelled.
+   */
+  isKeptOccurrence: (date: string) => boolean;
   showExceptionsStep: boolean;
 
   localExceptions: string[];
@@ -68,7 +78,6 @@ interface RecurrenceContextType {
   handleSubmit: (e?: React.FormEvent) => void;
   handleNextStep: () => void;
   getTodayString: () => string;
-  serviceDateWeekday: Weekday | null;
   hourSlots: number[];
   durationOptions: { label: string; value: number }[];
   WEEKDAY_ORDER: Weekday[];
@@ -108,7 +117,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
   const [isRecurrent, setIsRecurrent] = useState(true);
   const [recurrenceType, setRecurrenceType] = useState<'semanal' | 'quinzenal' | 'mensal'>('semanal');
   const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<Weekday[]>([]);
-  const [limiteDate, setLimiteDate] = useState('');
+  const [endAt, setEndAt] = useState('');
   const showExceptionsStep = isRecurrent;
 
   // Exceptions states
@@ -118,6 +127,27 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
   // Date substitutions states
   const [localSubstitutions, setLocalSubstitutions] = useState<SubstitutionRule[]>([]);
   const { isDateClosed = () => false } = useApp();
+
+  // A new recurrence applies from its service date. An edit applies from the day being viewed
+  // (or from the recurrence's start, when later), or from the start picked in the form.
+  const original = task as RecurrentTask | null;
+  const initialStart = !original
+    ? ''
+    : recurrenceStart(original) > defaultDate
+      ? recurrenceStart(original)
+      : defaultDate;
+  const [editStart, setEditStart] = useState('');
+  const startFrom = original ? editStart || initialStart : date;
+
+  const setRange = (start: string, end: string) => {
+    setEditStart(start);
+    // The pattern (which weeks, or week of the month) counts from the service date: a new
+    // start replaces it, and the start the form opened with keeps it.
+    if (original) setDate(start === initialStart ? original.date : start);
+    setEndAt(end);
+  };
+  const isStartAllowed = (day: string) => day >= defaultDate && !isDateClosed(day);
+  const isKeptOccurrence = (day: string) => !!original && day < defaultDate && isRecurrenceOccurrence(original, day);
 
   /** The recurrence as set in the form, with the exceptions being edited. */
   const formSchedule = (): RecurrentTask => ({
@@ -129,7 +159,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     isRecurrent: true,
     recurrenceType,
     recurrenceWeekdays,
-    limiteDate: limiteDate || undefined,
+    startFrom,
+    endAt: endAt || undefined,
     exceptions: {
       exclusions: localExceptions.map((d) => ({ id: d, date: d })),
       substitutions: localSubstitutions,
@@ -138,8 +169,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
 
   // Keep calendars in sync with the current task date ("mês da tela")
   useEffect(() => {
-    if (date) {
-      const parts = date.split('-').map(Number);
+    if (startFrom) {
+      const parts = startFrom.split('-').map(Number);
       if (parts.length === 3) {
         const y = parts[0];
         const m = parts[1] - 1;
@@ -149,7 +180,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setExclusaoMonth(m);
       }
     }
-  }, [date]);
+  }, [startFrom]);
 
   // ZIP Export States
   const [isExporting, setIsExporting] = useState(false);
@@ -179,7 +210,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       folder.file('isRecurrent.json', JSON.stringify(isRecurrent, null, 2));
       folder.file('recurrenceType.json', JSON.stringify(recurrenceType, null, 2));
       folder.file('recurrenceWeekdays.json', JSON.stringify(recurrenceWeekdays, null, 2));
-      folder.file('limiteDate.json', JSON.stringify(limiteDate, null, 2));
+      folder.file('endAt.json', JSON.stringify(endAt, null, 2));
       folder.file('exceptions.json', JSON.stringify(localExceptions, null, 2));
       folder.file('dateSubstitutions.json', JSON.stringify(localSubstitutions, null, 2));
       folder.file('showExceptionsStep.json', JSON.stringify(showExceptionsStep, null, 2));
@@ -253,7 +284,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
   const toggleExceptionDay = (dateStr: string) => {
     if (!dateStr) return;
     // An occurrence, substituted or not (shown as a normal day), toggles its exclusion.
-    if (isRecurrenceOccurrence(formSchedule(), dateStr)) {
+    if (isKeptOccurrence(dateStr) || isRecurrenceOccurrence(formSchedule(), dateStr)) {
       toggleDateInExceptions(dateStr);
     } else {
       toggleSubstitution(dateStr);
@@ -273,6 +304,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       setTeamId(task.teamId || 'unassigned');
       setClientId(task.clientId || 'none');
       setDate(task.date);
+      setEditStart('');
       setStartHour(task.startHour);
       setDuration(task.duration);
       setClientNotes(task.clientNotes || '');
@@ -280,8 +312,11 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       // Load recurrence
       setIsRecurrent(true);
       setRecurrenceType(recTask.recurrenceType || 'semanal');
-      setRecurrenceWeekdays(recTask.recurrenceWeekdays || []);
-      setLimiteDate(recTask.limiteDate || recTask.validUntil || '');
+      // Saved without weekdays: it repeats on its service date's
+      setRecurrenceWeekdays(
+        recTask.recurrenceWeekdays?.length ? recTask.recurrenceWeekdays : task.date ? [weekdayOf(task.date)] : []
+      );
+      setEndAt(recTask.endAt || recTask.validUntil || '');
 
       // Load exceptions
       const globalExceptions = exceptRecurrentTasks
@@ -307,12 +342,9 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       // Reset recurrence with current weekday preselected
       setIsRecurrent(true);
       setRecurrenceType('semanal');
-      setLimiteDate('');
+      setEndAt('');
       if (defaultDate) {
-        const dateParts = defaultDate.split('-').map(Number);
-        const dayOfWeekIdx = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2])).getUTCDay();
-        const dayOfWeek = WEEKDAY_ORDER[dayOfWeekIdx];
-        setRecurrenceWeekdays([dayOfWeek]);
+        setRecurrenceWeekdays([weekdayOf(defaultDate)]);
       } else {
         setRecurrenceWeekdays([]);
       }
@@ -333,28 +365,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     }
   }, [isRecurrent, currentStep]);
 
-  // Get the weekday of the main service date
-  const serviceDateWeekday = (() => {
-    if (!date) return null;
-    const dateParts = date.split('-').map(Number);
-    if (dateParts.length === 3) {
-      const dayOfWeekIdx = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2])).getUTCDay();
-      return WEEKDAY_ORDER[dayOfWeekIdx] || null;
-    }
-    return null;
-  })();
-
-  // Garante que o dia da semana correspondente à data do serviço venha habilitado.
-  useEffect(() => {
-    if (serviceDateWeekday) {
-      setRecurrenceWeekdays((prev) => {
-        if (prev.includes(serviceDateWeekday)) return prev;
-        const next = [...prev, serviceDateWeekday];
-        return next.sort((a, b) => WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b));
-      });
-    }
-  }, [serviceDateWeekday, recurrenceType, currentStep]);
-
   const handleNextStep = () => {
     if (clientId === 'none') {
       setErrorMsg('Por favor, selecione o cliente residencial para o serviço.');
@@ -364,19 +374,9 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     setCurrentStep(2);
   };
 
-  /**
-   * The limit is on or after the service date. An edit applies from the day being viewed
-   * (`defaultDate`, the reference date) on, so its limit is not before that day either; that
-   * day itself is always allowed: the recurrence ends on it.
-   */
-  const isLimitAllowed = (limit: string) => {
-    const reference = task ? defaultDate : '';
-    return (!!reference && limit === reference) || (limit >= date && limit >= reference);
-  };
-  const limitError =
-    task && defaultDate > date
-      ? `A data limite não pode ser anterior à data de referência (${formatFriendlyDate(defaultDate)}).`
-      : 'A data limite não pode ser anterior à data do serviço.';
+  const endError = task
+    ? 'A data de fim não pode ser anterior à data de início.'
+    : 'A data limite não pode ser anterior à data do serviço.';
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -390,8 +390,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setErrorMsg('Por favor, selecione pelo menos um dia da semana para a recorrência.');
         return;
       }
-      if (isRecurrent && limiteDate && !isLimitAllowed(limiteDate)) {
-        setErrorMsg(limitError);
+      if (isRecurrent && endAt && endAt < startFrom) {
+        setErrorMsg(endError);
         return;
       }
       setErrorMsg(null);
@@ -409,8 +409,8 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
-    if (isRecurrent && limiteDate && !isLimitAllowed(limiteDate)) {
-      setErrorMsg(limitError);
+    if (isRecurrent && endAt && endAt < startFrom) {
+      setErrorMsg(endError);
       return;
     }
 
@@ -419,7 +419,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     const schedule = formSchedule();
     // An exclusion left on a date that is no longer an occurrence (e.g. its weekday was
     // removed) cancels nothing and can't be clicked anymore: it is dropped.
-    const exclusionDates = isRecurrent ? localExceptions.filter((d) => isRecurrenceOccurrence(schedule, d)) : [];
+    const exclusionDates = isRecurrent ? localExceptions.filter((d) => isKeptOccurrence(d) || isRecurrenceOccurrence(schedule, d)) : [];
 
     const assignedTeamId = teamId === 'unassigned' ? null : teamId;
     const assignedClientId = clientId === 'none' ? null : clientId;
@@ -437,8 +437,9 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       ...(isRecurrent && {
         recurrenceType,
         recurrenceWeekdays,
-        limiteDate: limiteDate || undefined,
-        validUntil: limiteDate || undefined,
+        startFrom,
+        endAt: endAt || undefined,
+        validUntil: endAt || undefined,
         exceptions: {
           // Copies: saving fills in each rule's taskId.
           substitutions: localSubstitutions.map((sub) => ({ ...sub })),
@@ -517,10 +518,12 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setRecurrenceType,
         recurrenceWeekdays,
         setRecurrenceWeekdays,
-        limiteDate,
-        setLimiteDate,
-        isLimitAllowed,
-        limitError,
+        startFrom,
+        endAt,
+        setEndAt,
+        setRange,
+        isStartAllowed,
+        isKeptOccurrence,
         showExceptionsStep,
 
         localExceptions,
@@ -535,12 +538,11 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         addDateToExceptions,
         toggleDateInExceptions,
         toggleExceptionDay,
-        additionalDays: additionalDays(formSchedule()),
+        additionalDays: additionalDays(formSchedule()).filter((d) => !isKeptOccurrence(d)),
         getShortFriendly,
         handleSubmit,
         handleNextStep,
         getTodayString,
-        serviceDateWeekday,
         hourSlots,
         durationOptions,
         WEEKDAY_ORDER,

@@ -60,7 +60,7 @@ describe('closed months', () => {
         },
       });
       const after = recurrenceAfterMonth(r, '2026-07')!;
-      expect(after.date).toBe('2026-08-05'); // first Wednesday of August
+      expect(after.startFrom).toBe('2026-08-05'); // first Wednesday of August
       expect(after.exceptions?.exclusions?.map((e) => e.date)).toEqual(['2026-08-12']);
       expect(after.exceptions?.substitutions?.map((s) => s.date)).toEqual(['2026-08-19']);
     });
@@ -68,24 +68,25 @@ describe('closed months', () => {
     it('a fortnightly recurrence keeps its weeks', () => {
       // From Wednesday 01/07: 01/07, 15/07, 29/07, then 12/08
       const after = recurrenceAfterMonth(recurrence({ recurrenceType: 'quinzenal' }), '2026-07')!;
-      expect(after.date).toBe('2026-08-12');
+      expect(after.startFrom).toBe('2026-08-12');
     });
 
     it('a monthly recurrence keeps its week of the month, or its day of the month', () => {
       // 17/07 is in the 3rd week: Fridays 21/08, 18/09...
       const byWeek = recurrence({ date: '2026-07-17', recurrenceType: 'mensal', recurrenceWeekdays: [Weekday.Friday] });
-      expect(recurrenceAfterMonth(byWeek, '2026-07')!.date).toBe('2026-08-21');
+      expect(recurrenceAfterMonth(byWeek, '2026-07')!.startFrom).toBe('2026-08-21');
       const byDay = recurrence({ date: '2026-07-31', recurrenceType: 'mensal', recurrenceWeekdays: undefined });
-      expect(recurrenceAfterMonth(byDay, '2026-07')!.date).toBe('2026-08-31');
+      expect(recurrenceAfterMonth(byDay, '2026-07')!.startFrom).toBe('2026-08-31');
     });
 
     it('a recurrence with no occurrence left after the month ends', () => {
-      expect(recurrenceAfterMonth(recurrence({ limiteDate: '2026-07-31' }), '2026-07')).toBeNull();
+      expect(recurrenceAfterMonth(recurrence({ endAt: '2026-07-31' }), '2026-07')).toBeNull();
     });
 
     it('a recurrence starting after the month is kept as it is', () => {
-      const r = recurrence({ date: '2026-08-05' });
-      expect(recurrenceAfterMonth(r, '2026-07')).toBe(r);
+      for (const r of [recurrence({ date: '2026-08-05' }), recurrence({ startFrom: '2026-08-05' })]) {
+        expect(recurrenceAfterMonth(r, '2026-07')).toBe(r);
+      }
     });
   });
 });

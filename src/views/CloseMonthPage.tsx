@@ -12,7 +12,7 @@ import { hasPendingChanges } from '../store/sync';
 import { useClosedMonthStore } from '../store/useClosedMonthStore';
 import { useTaskStore } from '../store/useTaskStore';
 import type { ClosedMonth } from '../types';
-import { isTaskOnDate } from '../utils';
+import { isTaskOnDate, recurrenceStart } from '../utils';
 
 /** Live collections a closing changes on the server: their pending changes must be saved first. */
 const LIVE_CHANGES = ['tasks', 'recurrent-tasks', 'team-day-employees'];
@@ -50,7 +50,7 @@ export default function CloseMonthPage() {
   const currentMonth = monthKey(dateConfig.getDefaultDate());
   const openMonths = listOpenMonths({
     closed: closedKeys,
-    liveDates: [...tasks.map((t) => t.date), ...recurrentTasks.map((r) => r.date)],
+    liveDates: [...tasks.map((t) => t.date), ...recurrentTasks.map(recurrenceStart)],
     currentMonth,
   });
   const lastClosed = closedMonths.at(-1);

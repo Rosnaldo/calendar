@@ -334,7 +334,7 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
       saveWith(task, ['2026-07-24'], { startHour: 9, teamId: 'team-2', clientNotes: 'Nova' });
 
       const parent = parentOf();
-      expect(parent).toEqual(expect.objectContaining({ date: '2026-08-07', startHour: 9, teamId: 'team-2' }));
+      expect(parent).toEqual(expect.objectContaining({ date: '2026-07-17', startFrom: '2026-08-07', startHour: 9, teamId: 'team-2' }));
       const subs = substitutionTasks().sort((a, b) => a.date.localeCompare(b.date));
       expect(subs.map((t) => [t.date, t.startHour, t.teamId, t.clientNotes, t.recurrentTaskId])).toEqual(
         ['2026-07-17', '2026-07-24', '2026-07-31'].map((d) => [d, 14.5, 'team-1', 'Limpeza semanal', parent.id])

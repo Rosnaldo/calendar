@@ -236,7 +236,7 @@ it('deleting a recurrence only updates it, ending it the day before, and deletes
   expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['PATCH /api/recurrent-tasks/r1', 'DELETE /api/tasks/sub-2']);
   expect(calls[0].body).toEqual(
     expect.objectContaining({
-      limiteDate: '2026-12-07',
+      endAt: '2026-12-07',
       validUntil: '2026-12-07',
       exceptions: {
         substitutions: [{ id: 's1', taskId: 'sub-1', date: '2026-11-16' }],
@@ -252,5 +252,5 @@ it('deleting a recurrence never moves an earlier end later', () => {
     { id: 'r1', teamId: 'team-1', date: '2026-11-02', startHour: 8, duration: 2, isRecurrent: true, recurrenceType: 'semanal', validUntil: '2026-11-30' },
   ]);
   useTaskStore.getState().deleteRecurrentTask('r1', '2026-12-08');
-  expect(useTaskStore.getState().recurrentTasks[0].limiteDate).toBe('2026-11-30');
+  expect(useTaskStore.getState().recurrentTasks[0].endAt).toBe('2026-11-30');
 });

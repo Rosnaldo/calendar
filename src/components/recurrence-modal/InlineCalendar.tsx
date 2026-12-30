@@ -41,9 +41,11 @@ export default function InlineCalendar(props: InlineCalendarProps) {
     isRecurrent,
     recurrenceType,
     recurrenceWeekdays,
-    limiteDate,
+    startFrom,
+    endAt,
     localExceptions = [],
     localSubstitutions = [],
+    isKeptOccurrence,
   } = useRecurrence();
   const { TODAY_DATE, isDateClosed } = useApp();
 
@@ -58,8 +60,9 @@ export default function InlineCalendar(props: InlineCalendarProps) {
     isRecurrent,
     recurrenceType,
     recurrenceWeekdays,
-    limiteDate: limiteDate || undefined,
-    validUntil: limiteDate || undefined,
+    startFrom,
+    endAt: endAt || undefined,
+    validUntil: endAt || undefined,
   } as unknown as Task;
 
   return (
@@ -68,6 +71,7 @@ export default function InlineCalendar(props: InlineCalendarProps) {
       task={mockTask}
       exclusions={localExceptions}
       substitutions={localSubstitutions.map((sub) => sub.date)}
+      isKeptOccurrence={isKeptOccurrence}
       todayStr={TODAY_DATE}
       isDateClosed={isDateClosed}
       readOnly={readOnly}
@@ -86,6 +90,8 @@ interface CalendarGridProps extends InlineCalendarProps {
    * its options); elsewhere, as an additional day.
    */
   substitutions?: string[];
+  /** Occurrences out of the task's schedule that stay as they are (see RecurrenceContext). */
+  isKeptOccurrence?: (date: string) => boolean;
   todayStr?: string;
   /** Days of closed months: frozen in history, so the exceptions calendar can't change them. */
   isDateClosed?: (date: string) => boolean;
@@ -103,6 +109,7 @@ export function CalendarGrid({
   task,
   exclusions = [],
   substitutions = [],
+  isKeptOccurrence = () => false,
   todayStr: today,
   isDateClosed = () => false,
   readOnly = false,
@@ -225,12 +232,13 @@ export function CalendarGrid({
           const dateStr = `${targetYear}-${formattedM}-${formattedD}`;
 
           const isExceptionCancelled = localExceptions.includes(dateStr);
+          const isKept = isKeptOccurrence(dateStr);
           const isSubstituted = substitutions.includes(dateStr);
           // An occurrence from before an edit made the recurrence start later: only its substitution is left.
-          const isEarlier = isSubstituted && isEarlierOccurrence(task as RecurrentTask, dateStr);
-          const isActive = isTaskOnDate(mockTask, dateStr) || isEarlier;
+          const isEarlier = !isKept && isSubstituted && isEarlierOccurrence(task as RecurrentTask, dateStr);
+          const isActive = isTaskOnDate(mockTask, dateStr) || isEarlier || (isKept && !isExceptionCancelled);
           // An occurrence of the schedule alone, whatever its exceptions.
-          const isOccurrence = isTaskOnDate({ ...mockTask, exceptions: { exclusions: [], substitutions: [] } } as unknown as Task, dateStr);
+          const isOccurrence = isKept || isTaskOnDate({ ...mockTask, exceptions: { exclusions: [], substitutions: [] } } as unknown as Task, dateStr);
           // A substitution outside the occurrences: an additional day.
           const isAddition = isSubstituted && !isOccurrence && !isEarlier;
 

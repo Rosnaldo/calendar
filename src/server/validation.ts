@@ -120,7 +120,8 @@ const recurrentTaskFields = z.object({
   recurrenceWeekdays: z.array(z.enum(Weekday)).nullish(),
   completedDates: z.array(isoDay).nullish(),
   validUntil: isoDay.nullish(),
-  limiteDate: isoDay.nullish(),
+  startFrom: isoDay.nullish(),
+  endAt: isoDay.nullish(),
   exceptions: z
     .object({
       substitutions: z

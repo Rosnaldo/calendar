@@ -18,6 +18,7 @@ import {
   toClosedMonth,
 } from '../lib/closedMonths';
 import { planDayClosing } from '../lib/dayClosing';
+import { recurrenceStart } from '../utils';
 import type { Client, ClosedMonth, RecurrentTask, Task, Team } from '../types';
 import { businessToday } from './businessDay';
 import { HttpError } from './http';
@@ -89,7 +90,7 @@ export async function closeMonth(year: string, month: string): Promise<CloseMont
     }
     const open = listOpenMonths({
       closed,
-      liveDates: [...liveTasks.map((t) => t.date), ...recurrent.map((r) => r.date)],
+      liveDates: [...liveTasks.map((t) => t.date), ...recurrent.map(recurrenceStart)],
       currentMonth,
     });
     if (open[0] && open[0] < key) {
@@ -156,7 +157,7 @@ export async function closeMonth(year: string, month: string): Promise<CloseMont
     let movedRecurrences = 0;
     const endedIds: string[] = [];
     for (const r of recurrent) {
-      if (r.date > last) continue;
+      if (recurrenceStart(r) > last) continue;
       const after = recurrenceAfterMonth(r, key);
       if (!after) {
         endedIds.push(r.id);
@@ -164,7 +165,7 @@ export async function closeMonth(year: string, month: string): Promise<CloseMont
       }
       await tx
         .update(recurrentTasks)
-        .set({ date: after.date, exceptions: after.exceptions ?? null })
+        .set({ startFrom: after.startFrom, exceptions: after.exceptions ?? null })
         .where(eq(recurrentTasks.id, r.id));
       movedRecurrences++;
     }

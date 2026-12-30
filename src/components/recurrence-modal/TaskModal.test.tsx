@@ -2,7 +2,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import RecurrentRulesModal from './TaskModal';
 import { Weekday } from '../../types';
 import { useApp } from '../../context/AppContext';
-import { useAppDayStore } from '../../store/useAppDayStore';
 
 // Mock AppContext
 jest.mock('../../context/AppContext', () => ({
@@ -754,27 +753,104 @@ describe('RecurrentRulesModal - data de referência no título', () => {
     expect(chip).toHaveTextContent('24/07/2026'); // the calendar's day, not the rule's start
   });
 
-  it.each([
-    ['depois do início da regra', '2026-07-17', '23'],
-    ['antes do início da regra', '2026-07-31', '30'],
-  ])('ao editar, a data de referência pode ser a data limite: %s', (_, date, refused) => {
-    useAppDayStore.setState({ selectedDate: '2026-07-24' }); // the month the picker opens on
+  describe('ao editar, período da recorrência', () => {
+    const open = (d: Record<string, unknown> = {}) => {
+      const onSave = jest.fn().mockReturnValue(true);
+      renderModal({
+        id: 'task-recurrent-1', clientId: 'client-1', teamId: 'team-1', date: '2026-07-03', startHour: 9, duration: 2,
+        isRecurrent: true, recurrenceType: 'quinzenal', recurrenceWeekdays: [Weekday.Friday], employees: [], ...d,
+      }, onSave);
+      fireEvent.click(screen.getByText(/Avançar/i));
+      return onSave;
+    };
+    const range = () => document.querySelector('#recurrence-range-calendar')!;
+    const day = (d: string) => Array.from(range().querySelectorAll('button')).find((b) => b.title.startsWith(d))!;
+    const save = () => {
+      fireEvent.click(screen.getByText(/Avançar/i));
+      fireEvent.click(screen.getByText(/Avançar/i));
+      fireEvent.click(screen.getByText('Salvar'));
+    };
+
+    it('substitui a data do serviço e a data limite, começando na data de referência, sem fim', () => {
+      const onSave = open();
+      expect(document.querySelector('#service-date-field')).not.toBeInTheDocument();
+      expect(document.querySelector('#recurrence-limite-date-container')).not.toBeInTheDocument();
+      expect(document.querySelector('#range-field-start')).toHaveTextContent('24/07/2026');
+      expect(document.querySelector('#range-field-end')).toHaveTextContent('Sem fim');
+      expect(day('23/07/2026')).toBeDisabled(); // before the day the edit applies from
+      save();
+      // The service date, which sets the alternate weeks, is kept
+      expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ date: '2026-07-03', startFrom: '2026-07-24', endAt: undefined }));
+    });
+
+    it('o primeiro clique escolhe o início e o segundo o fim, sem mudar os dias da semana', () => {
+      const onSave = open();
+      fireEvent.click(day('28/07/2026'));
+      expect(day('27/07/2026')).toBeDisabled();
+      fireEvent.click(day('31/07/2026'));
+      expect(day('29/07/2026')).toHaveClass('bg-slate-200');
+      save();
+      expect(onSave.mock.calls[0][0]).toEqual(
+        expect.objectContaining({ date: '2026-07-28', startFrom: '2026-07-28', endAt: '2026-07-31', recurrenceWeekdays: [Weekday.Friday] })
+      );
+    });
+
+    it('permite um só dia, mudar só o fim, e removê-lo', () => {
+      const onSave = open({ endAt: '2026-08-28' });
+      fireEvent.click(document.querySelector('#range-field-end')!);
+      expect(range()).toHaveTextContent(/agosto 2026/i);
+      fireEvent.click(document.querySelector('#btn-clear-range-end')!);
+      expect(document.querySelector('#range-field-end')).toHaveTextContent('Sem fim');
+      fireEvent.click(screen.getByTitle('Mês anterior'));
+      fireEvent.click(day('24/07/2026'));
+      save();
+      expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ date: '2026-07-03', startFrom: '2026-07-24', endAt: '2026-07-24' }));
+    });
+
+    it('nos calendários, as ocorrências anteriores continuam agendadas e podem ser canceladas', () => {
+      const onSave = open({ recurrenceType: 'semanal' });
+      fireEvent.click(document.querySelector(`#weekday-btn-${Weekday.Tuesday}`)!);
+      fireEvent.click(document.querySelector(`#weekday-btn-${Weekday.Friday}`)!);
+      fireEvent.click(screen.getByText(/Avançar/i));
+      const excl = (d: string) =>
+        Array.from(document.querySelectorAll('#inline-calendar-exclusion button')).find((b) => b.getAttribute('title')?.startsWith(d))!;
+      expect(excl('10/7/2026')).toHaveClass('bg-slate-800'); // a Friday, before the edit
+      expect(excl('14/7/2026')).not.toHaveClass('bg-slate-800'); // no new Tuesday before it
+      expect(excl('28/7/2026')).toHaveClass('bg-slate-800');
+      fireEvent.click(excl('10/7/2026'));
+      expect(excl('10/7/2026')).toHaveClass('line-through');
+      fireEvent.click(screen.getByText(/Avançar/i));
+      fireEvent.click(screen.getByText('Salvar'));
+      expect(onSave.mock.calls[0][1]).toEqual(['2026-07-10']);
+    });
+  });
+
+  it('o dia da semana da data do serviço pode ser desmarcado, e continua assim ao salvar', () => {
     const onSave = jest.fn().mockReturnValue(true);
     renderModal({
-      id: 'task-recurrent-1', clientId: 'client-1', teamId: 'team-1', date, startHour: 9, duration: 2,
+      id: 'task-recurrent-1', clientId: 'client-1', teamId: 'team-1', date: '2026-07-17', startHour: 9, duration: 2,
       isRecurrent: true, recurrenceType: 'semanal', recurrenceWeekdays: [Weekday.Friday], employees: [],
     }, onSave);
     fireEvent.click(screen.getByText(/Avançar/i));
-    fireEvent.click(screen.getByText('Selecionar data'));
-    const day = (d: string) =>
-      Array.from(document.querySelectorAll<HTMLButtonElement>('button.h-9')).find((b) => b.textContent === d)!;
-    expect(day(refused)).toBeDisabled();
-    expect(day('24')).not.toBeDisabled();
-    fireEvent.click(day('24'));
+    fireEvent.click(document.querySelector(`#weekday-btn-${Weekday.Tuesday}`)!);
+    fireEvent.click(document.querySelector(`#weekday-btn-${Weekday.Friday}`)!);
+    fireEvent.click(document.querySelector('#frequency-btn-quinzenal')!);
+    expect(document.querySelector(`#weekday-btn-${Weekday.Friday}`)).not.toHaveClass('bg-slate-800');
     fireEvent.click(screen.getByText(/Avançar/i));
     fireEvent.click(screen.getByText(/Avançar/i));
     fireEvent.click(screen.getByText('Salvar'));
-    expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ date, limiteDate: '2026-07-24' }));
+    expect(onSave.mock.calls[0][0].recurrenceWeekdays).toEqual([Weekday.Tuesday]);
+  });
+
+  it('ao criar, alterar a data do serviço não marca o dia da semana dela', () => {
+    renderModal(null);
+    fireEvent.change(document.querySelector('#client-select')!, { target: { value: 'client-1' } });
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('24/07/2026'));
+    fireEvent.click(Array.from(document.querySelectorAll('button.h-9')).find((b) => b.textContent === '21')!); // a Tuesday
+    expect(screen.getByText('21/07/2026')).toBeInTheDocument();
+    expect(document.querySelector(`#weekday-btn-${Weekday.Tuesday}`)).not.toHaveClass('bg-slate-800');
+    expect(document.querySelector(`#weekday-btn-${Weekday.Friday}`)).toHaveClass('bg-slate-800');
   });
 
   it('ao criar, não mostra a data de referência', () => {

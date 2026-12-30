@@ -10,7 +10,8 @@ export interface RecurrentRulesModalProps {
       isRecurrent?: boolean;
       recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
       recurrenceWeekdays?: Weekday[];
-      limiteDate?: string;
+      startFrom?: string;
+      endAt?: string;
       validUntil?: string;
       exceptions?: {
         substitutions?: SubstitutionRule[];
@@ -108,7 +109,8 @@ export function RecurrenceModalProvider({
     setCurrentStep(1);
 
     // Set preview calendar date based on current defaultDate or task date
-    const baseDate = task?.date || defaultDate || '';
+    // An edit opens on the day it applies from
+    const baseDate = defaultDate || task?.date || '';
     if (baseDate) {
       const parts = baseDate.split('-').map(Number);
       if (parts.length === 3) {

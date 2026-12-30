@@ -1,6 +1,5 @@
 import type { RecurrentTask, Task } from '../types';
-import { isRecurrenceOccurrence } from '../utils';
-import { nextOccurrenceAfter } from './closedMonths';
+import { isRecurrenceOccurrence, recurrenceStart } from '../utils';
 import { previousDay } from './dayClosing';
 
 // Not crypto.randomUUID: browsers only have it over https or on localhost.
@@ -19,14 +18,14 @@ const nextDay = (date: string) => {
  * edited recurrence, so a recurrence cut short (validUntil) is not continued past its new end.
  */
 export function pastOccurrencesToFreeze(before: RecurrentTask, after: RecurrentTask, yesterday: string): string[] {
-  const ends = [yesterday, after.limiteDate || after.validUntil].filter(Boolean) as string[];
+  const ends = [yesterday, after.endAt || after.validUntil].filter(Boolean) as string[];
   const last = ends.sort()[0];
   const ruled = new Set([
     ...(after.exceptions?.substitutions ?? []).map((s) => s.date),
     ...(after.exceptions?.exclusions ?? []).map((e) => e.date),
   ]);
   const dates: string[] = [];
-  for (let d = before.date; d <= last; d = nextDay(d)) {
+  for (let d = recurrenceStart(before); d <= last; d = nextDay(d)) {
     if (!ruled.has(d) && isRecurrenceOccurrence(before, d)) dates.push(d);
   }
   return dates;
@@ -36,10 +35,9 @@ export function pastOccurrencesToFreeze(before: RecurrentTask, after: RecurrentT
  * An edit of a recurrence (`original` → `edited`) that applies only from the day `from` on.
  * - Each occurrence before it without a substitution gets one (`frozenTasks`) with the original
  *   team, client, hours and notes; existing substitutions stay as they are.
- * - The edited recurrence starts at its first occurrence from that day on, so a new schedule
- *   adds nothing before it. Starting at an occurrence keeps its fortnightly or monthly pattern.
- * Its limit may leave it with no occurrence from that day on: it then starts after its limit,
- * so it has none. Null when the limit is before that day, which would change earlier days.
+ * - The edited recurrence applies from that day (`startFrom`), or from its own later start, so a new schedule adds nothing
+ *   before it. Its service date stays, keeping its fortnightly or monthly pattern.
+ * Null when its end is before that day, which would change earlier days.
  * Days of closed months (`isClosed`) are in history already and get nothing.
  */
 export function editRecurrenceFrom(
@@ -48,15 +46,10 @@ export function editRecurrenceFrom(
   from: string,
   isClosed: (date: string) => boolean = () => false,
 ): { recurrence: RecurrentTask; frozenTasks: Task[] } | null {
-  if (from <= original.date) return { recurrence: edited, frozenTasks: [] };
+  if (from <= recurrenceStart(original)) return { recurrence: edited, frozenTasks: [] };
   const dayBefore = previousDay(from);
-  const limit = edited.limiteDate || edited.validUntil;
+  const limit = edited.endAt || edited.validUntil;
   if (limit && limit < from) return null;
-  const start =
-    edited.date < from
-      ? nextOccurrenceAfter({ ...edited, limiteDate: undefined, validUntil: undefined }, dayBefore)
-      : edited.date;
-  if (!start) return null;
 
   // An earlier day cancelled before stays cancelled, also when the new schedule doesn't have it
   // (the form drops its exclusion then). It needs no exclusion: the recurrence starts later.
@@ -80,11 +73,11 @@ export function editRecurrenceFrom(
   return {
     recurrence: {
       ...edited,
-      date: start,
+      startFrom: edited.startFrom && edited.startFrom > from ? edited.startFrom : from,
       exceptions: {
         ...edited.exceptions,
         substitutions: [...kept, ...rules].sort((a, b) => a.date.localeCompare(b.date)),
-        exclusions: exclusions.filter((e) => e.date >= start),
+        exclusions: exclusions.filter((e) => e.date >= from),
       },
     },
     frozenTasks: [...past, ...added].map((date) => ({

@@ -91,7 +91,7 @@ export const useTaskStore = create<TaskStoreState>((set) => ({
 /** The day before `date`, or the recurrence's own earlier end: an end is never moved later. */
 export function recurrenceEndBefore(r: RecurrentTask, date: string): string {
   const dayBefore = previousDay(date);
-  const currentEnd = r.limiteDate || r.validUntil;
+  const currentEnd = r.endAt || r.validUntil;
   return currentEnd && currentEnd < dayBefore ? currentEnd : dayBefore;
 }
 
@@ -99,7 +99,7 @@ export function recurrenceEndBefore(r: RecurrentTask, date: string): string {
 function endRecurrence(r: RecurrentTask, end: string): RecurrentTask {
   return {
     ...r,
-    limiteDate: end,
+    endAt: end,
     validUntil: end,
     exceptions: r.exceptions && {
       substitutions: (r.exceptions.substitutions ?? []).filter((s) => s.date <= end),
@@ -151,7 +151,8 @@ registerCollection<RecurrentTask>({
     recurrenceWeekdays: t.recurrenceWeekdays ?? null,
     completedDates: t.completedDates ?? null,
     validUntil: t.validUntil ?? null,
-    limiteDate: t.limiteDate ?? null,
+    startFrom: t.startFrom ?? null,
+    endAt: t.endAt ?? null,
     exceptions: t.exceptions
       ? {
           substitutions: (t.exceptions.substitutions ?? []).map((s) => ({

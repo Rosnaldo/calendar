@@ -16,7 +16,7 @@ interface TaskSummaryProps {
   isRecurrent?: boolean;
   recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
   recurrenceWeekdays?: Weekday[];
-  limiteDate?: string;
+  endAt?: string;
   /** The recurrence's service date, when its fields are passed one by one. */
   recurrenceDate?: string;
   title?: string;
@@ -40,7 +40,7 @@ export default function TaskSummary({
   isRecurrent: propIsRecurrent,
   recurrenceType: propRecurrenceType,
   recurrenceWeekdays: propRecurrenceWeekdays,
-  limiteDate: propLimiteDate,
+  endAt: propEndAt,
   recurrenceDate: propRecurrenceDate,
   title,
   showTitle = false,
@@ -81,9 +81,9 @@ export default function TaskSummary({
     ? propRecurrenceWeekdays 
     : (resolvedRecurrentTask?.recurrenceWeekdays || (task as any)?.recurrenceWeekdays || []);
 
-  const limDate = propLimiteDate !== undefined
-    ? propLimiteDate
-    : (resolvedRecurrentTask?.limiteDate || resolvedRecurrentTask?.validUntil || (task as any)?.limiteDate || (task as any)?.validUntil);
+  const limDate = propEndAt !== undefined
+    ? propEndAt
+    : (resolvedRecurrentTask?.endAt || resolvedRecurrentTask?.validUntil || (task as any)?.endAt || (task as any)?.validUntil);
 
   const recWeekdays = Array.isArray(rawWeekdays) ? rawWeekdays : [];
   // The recurrence's service date: a monthly recurrence repeats on its weekdays' Nth occurrence

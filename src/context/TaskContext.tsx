@@ -2,8 +2,10 @@ import React, { createContext, useContext } from 'react';
 import { useApp } from './AppContext';
 import { PendingDragDetails, PendingResizeDetails, useTaskModal } from './TaskModalContext';
 import { AnyTask, Employee, ExclusionRule, RecurrentTask, Task } from '../types';
-import { formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate } from '../utils';
+import { formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate, recurrenceStart } from '../utils';
 import { useTaskStore } from '../store/useTaskStore';
+import { nextOccurrenceAfter } from '../lib/closedMonths';
+import { previousDay } from '../lib/dayClosing';
 import { editRecurrenceFrom } from '../lib/pastOccurrences';
 import { pushToast, resolveTaskName, resolveTeamMembersForDate, ToastMessage } from './appHelpers';
 
@@ -120,7 +122,11 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     }
 
     // Tasks live only in open months: a closed month holds history, which is not edited.
-    const changedDate = taskData.isSubstitutionTask && taskData.originalDate ? taskData.originalDate : taskData.date;
+    const changedDate = taskData.isSubstitutionTask && taskData.originalDate
+      ? taskData.originalDate
+      : taskData.isRecurrent
+        ? recurrenceStart(taskData as RecurrentTask)
+        : taskData.date;
     if (isDateClosed(changedDate)) {
       addToast('error', 'Mês Fechado', `O dia ${formatFriendlyDate(changedDate)} está num mês fechado e não pode ser alterado.`);
       return false;
@@ -179,16 +185,20 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
     const assignedTeamId = taskData.teamId;
     const isRec = taskData.isRecurrent;
+    // The day checked for conflicts: a recurrence's first occurrence.
+    const checkedDate = isRec
+      ? nextOccurrenceAfter(taskData as RecurrentTask, previousDay(recurrenceStart(taskData as RecurrentTask))) ?? taskData.date
+      : taskData.date;
     let taskEmployees: Employee[] = taskData.employees || [];
 
     if (isRec) {
       if (assignedTeamId) {
-        const empIds = getTeamMembersForDate(taskData.date, assignedTeamId);
+        const empIds = getTeamMembersForDate(checkedDate, assignedTeamId);
         taskEmployees = empIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
       }
     } else {
       if ((!taskData.employees || taskData.employees.length === 0) && assignedTeamId) {
-        const empIds = getTeamMembersForDate(taskData.date, assignedTeamId);
+        const empIds = getTeamMembersForDate(checkedDate, assignedTeamId);
         taskEmployees = empIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
       }
     }
@@ -199,7 +209,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     
     // Get all other tasks on the same date (excluding this saved task)
     const otherTasksOnDay = tasks.filter(t => 
-      isTaskOnDate(t, taskData.date, updatedExceptions) && 
+      isTaskOnDate(t, checkedDate, updatedExceptions) && 
       t.id !== (isNewSubstitution ? undefined : taskData.id)
     );
 
@@ -221,7 +231,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           if (!isRecExisting && existingTask.employees && existingTask.employees.length > 0) {
             existingEmployees = existingTask.employees;
           } else {
-            const empIds = getTeamMembersForDate(taskData.date, existingTask.teamId);
+            const empIds = getTeamMembersForDate(checkedDate, existingTask.teamId);
             existingEmployees = empIds.map(id => employees.find(e => e.id === id)).filter(Boolean) as Employee[];
           }
         }
@@ -240,7 +250,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
     // A substitution with its whole team is stored without employees, so it
     // follows later changes to the day's schedule, like its recurrence.
-    const teamIds = assignedTeamId ? getTeamMembersForDate(taskData.date, assignedTeamId) : [];
+    const teamIds = assignedTeamId ? getTeamMembersForDate(checkedDate, assignedTeamId) : [];
     const hasWholeTeam =
       taskEmployees.length === teamIds.length && taskEmployees.every((e) => teamIds.includes(e.id));
 

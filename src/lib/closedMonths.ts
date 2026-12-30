@@ -3,7 +3,7 @@
  * browser (calendar, close-month page) and the server (src/server/closeMonth.ts).
  */
 import type { ClosedMonth, RecurrentTask } from '../types';
-import { isRecurrenceOccurrence } from '../utils';
+import { isRecurrenceOccurrence, recurrenceStart } from '../utils';
 
 /** YYYY-MM of a date (YYYY-MM-DD) or of a closed month. */
 export const monthKey = (m: string | Pick<ClosedMonth, 'year' | 'month'>): string =>
@@ -63,7 +63,7 @@ export function listOpenMonths({ closed, liveDates, currentMonth }: OpenMonthsIn
  * when it has none left. Exceptions are not considered.
  */
 export function nextOccurrenceAfter(r: RecurrentTask, date: string): string | undefined {
-  const limit = r.limiteDate || r.validUntil;
+  const limit = r.endAt || r.validUntil;
   const d = new Date(`${date}T12:00:00Z`);
   // Two years is past any schedule (a monthly one can skip a few months).
   for (let i = 0; i < 800; i++) {
@@ -78,19 +78,19 @@ export function nextOccurrenceAfter(r: RecurrentTask, date: string): string | un
 /**
  * A recurrence once `month` (YYYY-MM) is closed: it starts again at its first
  * occurrence after the month, with only the exceptions after it; null when it has
- * no occurrence left. Every schedule keeps its pattern from an occurrence: a
+ * no occurrence left. Its service date stays, so every schedule keeps its pattern: a
  * fortnightly one stays on the same weeks, a monthly one on the same week or day
  * of the month.
  */
 export function recurrenceAfterMonth(r: RecurrentTask, month: string): RecurrentTask | null {
   const { last } = monthDays(month);
-  if (r.date > last) return r;
+  if (recurrenceStart(r) > last) return r;
   const next = nextOccurrenceAfter(r, last);
   if (!next) return null;
   const after = <T extends { date: string }>(rules?: T[]) => rules?.filter((x) => x.date > last);
   return {
     ...r,
-    date: next,
+    startFrom: next,
     exceptions: r.exceptions && {
       ...r.exceptions,
       ...(r.exceptions.exclusions && { exclusions: after(r.exceptions.exclusions) }),

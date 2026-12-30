@@ -1,6 +1,8 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import TodayTag from '../TodayTag';
+import RecurrenceLegend from './RecurrenceLegend';
+import type { RecurrenceDayStatus } from '../../context/RecurrenceContext';
 
 interface RangeCalendarProps {
   /** YYYY-MM-DD */
@@ -9,6 +11,8 @@ interface RangeCalendarProps {
   end: string;
   onChange: (start: string, end: string) => void;
   isStartSelectable: (date: string) => boolean;
+  /** The recurrence's occurrences and exceptions, shown on their days. */
+  dayStatus: (date: string) => RecurrenceDayStatus | null;
   todayStr?: string;
   readOnly?: boolean;
 }
@@ -20,13 +24,20 @@ const MONTHS = [
 
 const DAYS_OF_WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
+// Same colors as the exceptions calendar
+const STATUS: Record<RecurrenceDayStatus, { label: string; className: string }> = {
+  scheduled: { label: 'Agendado', className: 'bg-slate-800 text-white font-extrabold' },
+  cancelled: { label: 'Cancelado', className: 'bg-rose-50 text-rose-600 line-through font-extrabold' },
+  additional: { label: 'Adicional', className: 'bg-sky-500 text-white font-extrabold' },
+};
+
 const toDisplay = (date: string) => date.split('-').reverse().join('/');
 
 /**
  * Picks a range of days: a click sets the active end of it (start, then end). The end is
  * optional; without one the range goes on.
  */
-export default function RangeCalendar({ start, end, onChange, isStartSelectable, todayStr, readOnly = false }: RangeCalendarProps) {
+export default function RangeCalendar({ start, end, onChange, isStartSelectable, dayStatus, todayStr, readOnly = false }: RangeCalendarProps) {
   const [active, setActive] = React.useState<'start' | 'end'>('start');
   const [{ year, month }, setShown] = React.useState(() => ({
     year: Number(start.slice(0, 4)),
@@ -83,7 +94,7 @@ export default function RangeCalendar({ start, end, onChange, isStartSelectable,
         {field('end', 'Fim', end ? toDisplay(end) : 'Sem fim')}
       </div>
 
-      <div className="w-64 mx-auto border border-slate-200/80 rounded-2xl p-3.5 bg-white">
+      <div className="w-64 mt-5 mx-auto border border-slate-200/80 rounded-2xl p-3.5 bg-white">
         <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
           <button
             type="button"
@@ -123,33 +134,38 @@ export default function RangeCalendar({ start, end, onChange, isStartSelectable,
             const isStart = date === start;
             const isEnd = date === end;
             const isBound = isStart || isEnd;
-            const isInside = date > start && !!end && date < end;
+            const isInRange = !!end && date >= start && date <= end;
+            const status = dayStatus(date);
             const selectable = !readOnly && isSelectable(date);
-            const style = isBound
-              ? `bg-slate-800 text-white font-extrabold ${isStart && end && !isEnd ? 'rounded-l-lg' : isEnd && !isStart ? 'rounded-r-lg' : 'rounded-lg'}`
-              : isInside
-                ? 'bg-slate-200 text-slate-800'
-                : selectable
-                  ? 'text-slate-700 rounded-lg hover:bg-slate-100'
-                  : 'text-slate-300 opacity-60 font-normal';
             return (
               <button
                 key={date}
                 type="button"
-                title={`${toDisplay(date)}${isStart ? ' - Início' : ''}${isEnd ? ' - Fim' : ''}`}
+                title={`${toDisplay(date)}${isStart ? ' - Início' : ''}${isEnd ? ' - Fim' : ''}${status ? ` - ${STATUS[status].label}` : ''}`}
                 disabled={!selectable}
                 onClick={() => selectDay(date)}
-                className={`h-9 w-full min-w-0 text-xs font-semibold flex flex-col items-center justify-center transition ${
+                className={`group h-9 w-full min-w-0 text-xs font-semibold flex items-center justify-center transition ${
                   selectable ? 'cursor-pointer' : 'cursor-not-allowed'
-                } ${style}`}
+                } ${isInRange ? 'bg-indigo-100' : ''} ${isStart ? 'rounded-l-lg' : ''} ${isEnd ? 'rounded-r-lg' : ''}`}
               >
-                <span className="text-[11px] leading-none">{i + 1}</span>
-                {todayStr === date && <TodayTag isSelected={isBound} />}
+                {/* The band behind is the range, the ring its start and end, and the fill the day's status */}
+                <span
+                  className={`relative w-7 h-7 rounded-lg flex items-center justify-center transition ${
+                    isBound ? 'ring-2 ring-indigo-500' : ''
+                  } ${status ? STATUS[status].className : isBound ? 'bg-white text-indigo-700 font-extrabold' : selectable ? 'text-slate-700 group-hover:bg-slate-200' : 'text-slate-400 font-normal'} ${
+                    selectable || isBound ? '' : 'opacity-50'
+                  }`}
+                >
+                  <span className="text-[11px] leading-none">{i + 1}</span>
+                  {todayStr === date && <TodayTag isSelected={status === 'scheduled' || status === 'additional'} />}
+                </span>
               </button>
             );
           })}
         </div>
       </div>
+
+      <RecurrenceLegend />
 
       {end && !readOnly && (
         <button

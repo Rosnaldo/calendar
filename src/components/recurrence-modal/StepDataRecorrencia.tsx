@@ -1,11 +1,10 @@
 import React from 'react';
-import { Calendar, AlertCircle, Repeat } from 'lucide-react';
+import { Calendar, Repeat } from 'lucide-react';
 import { Weekday } from '../../types';
 import RangeCalendar from './RangeCalendar';
 import { useApp } from '../../context/AppContext';
 import { useRecurrenceModal } from '../../context/RecurrenceModalContext';
 import { useRecurrence } from '../../context/RecurrenceContext';
-import { weekdayOccurrenceInMonth } from '../../utils';
 
 const StepDataRecorrencia: React.FC = () => {
   const { TODAY_DATE } = useApp();
@@ -15,7 +14,6 @@ const StepDataRecorrencia: React.FC = () => {
     setErrorMsg,
   } = useRecurrenceModal();
   const {
-    date,
     recurrenceType,
     setRecurrenceType,
     recurrenceWeekdays,
@@ -24,36 +22,15 @@ const StepDataRecorrencia: React.FC = () => {
     endAt,
     setRange,
     isStartAllowed,
+    dayStatus,
     WEEKDAY_ORDER,
   } = useRecurrence();
-  // A monthly recurrence repeats in the service date's week of the month (days 1-7, 8-14...)
-  const monthWeek = date ? weekdayOccurrenceInMonth(date) : null;
-
   // The recurrence can change freely, whatever exceptions it has: they are kept on save.
 
   return (
     <div id="step-data-recorrencia-container" className="space-y-4 animate-in fade-in duration-200">
-      {/* The days the rule applies */}
-      <div id="recurrence-range-field">
-        <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
-          <Calendar size={12} /> Período da recorrência
-        </label>
-        <RangeCalendar
-          key={task?.id ?? 'new'}
-          start={startFrom}
-          end={endAt}
-          onChange={(start, end) => {
-            setRange(start, end);
-            setErrorMsg(null);
-          }}
-          isStartSelectable={isStartAllowed}
-          todayStr={TODAY_DATE}
-          readOnly={readOnly}
-        />
-      </div>
-
       {/* Configuração de Recorrência (Não colapsável) */}
-      <div id="recurrence-config-container" className="pt-2 space-y-4 bg-white">
+      <div id="recurrence-config-container" className="space-y-4 bg-white">
         <div className="space-y-4">
           {/* Recurrence Type Selection */}
           <div id="recurrence-frequency-field">
@@ -128,17 +105,24 @@ const StepDataRecorrencia: React.FC = () => {
             </div>
           </div>
           
-          {/* Info Text feedback */}
-          <div id="recurrence-info-box" className="text-[10px] text-slate-500 leading-relaxed flex items-start gap-1 p-2 bg-slate-50 rounded-lg border border-slate-200/60">
-            <AlertCircle size={12} className="shrink-0 text-slate-500 mt-0.5" />
-            <span>
-              {recurrenceType === 'semanal' && `Repete semanalmente nos dias marcados, iniciando a partir de ${startFrom || 'data selecionada'}.`}
-              {recurrenceType === 'quinzenal' && `Repete a cada duas semanas nos dias marcados, iniciando a partir de ${startFrom || 'data selecionada'}.`}
-              {recurrenceType === 'mensal' &&
-                (monthWeek
-                  ? `Repete todo mês nos dias marcados da ${monthWeek}ª semana do mês (dias ${monthWeek * 7 - 6} a ${Math.min(monthWeek * 7, 31)}), iniciando a partir de ${startFrom}.`
-                  : 'Repete todo mês nos dias marcados, na mesma semana do mês da data selecionada.')}
-            </span>
+          {/* The days the rule applies */}
+          <div id="recurrence-range-field">
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+              <Calendar size={12} /> Período da recorrência
+            </label>
+            <RangeCalendar
+              key={task?.id ?? 'new'}
+              start={startFrom}
+              end={endAt}
+              onChange={(start, end) => {
+                setRange(start, end);
+                setErrorMsg(null);
+              }}
+              isStartSelectable={isStartAllowed}
+              dayStatus={dayStatus}
+              todayStr={TODAY_DATE}
+              readOnly={readOnly}
+            />
           </div>
         </div>
       </div>

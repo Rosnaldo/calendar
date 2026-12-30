@@ -405,7 +405,6 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
 
     fireEvent.click(container.querySelector('#frequency-btn-mensal')!);
     expect(container.querySelector('#recurrence-weekdays-selector')).toBeInTheDocument();
-    expect(container.querySelector('#recurrence-info-box')).toHaveTextContent('3ª semana do mês (dias 15 a 21)');
     fireEvent.click(container.querySelector(`#weekday-btn-${Weekday.Monday}`)!);
 
     fireEvent.click(screen.getByText(/Avançar/i));
@@ -774,7 +773,7 @@ describe('RecurrentRulesModal - data de referência no título', () => {
       fireEvent.click(day('28/07/2026'));
       expect(day('27/07/2026')).toBeDisabled();
       fireEvent.click(day('31/07/2026'));
-      expect(day('29/07/2026')).toHaveClass('bg-slate-200');
+      expect(day('29/07/2026')).toHaveClass('bg-indigo-100');
       save();
       expect(onSave.mock.calls[0][0]).toEqual(
         expect.objectContaining({ date: '2026-07-28', startFrom: '2026-07-28', endAt: '2026-07-31', recurrenceWeekdays: [Weekday.Friday] })
@@ -791,6 +790,31 @@ describe('RecurrentRulesModal - data de referência no título', () => {
       fireEvent.click(day('24/07/2026'));
       save();
       expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ date: '2026-07-03', startFrom: '2026-07-24', endAt: '2026-07-24' }));
+    });
+
+    it('mostra as ocorrências e exceções, acompanhando a regra do formulário', () => {
+      open({
+        recurrenceType: 'semanal',
+        exceptions: {
+          exclusions: [{ id: 'e1', date: '2026-07-31' }],
+          substitutions: [{ id: 's1', taskId: 't1', date: '2026-07-29' }, { id: 's2', taskId: 't2', date: '2026-07-10' }],
+        },
+      });
+      expect(day('03/07/2026').title).toBe('03/07/2026 - Agendado'); // before the edit
+      expect(day('10/07/2026').title).toBe('10/07/2026 - Agendado'); // substituted
+      expect(day('24/07/2026').title).toBe('24/07/2026 - Início - Agendado');
+      expect(day('29/07/2026').title).toBe('29/07/2026 - Adicional');
+      expect(day('31/07/2026').title).toBe('31/07/2026 - Cancelado');
+      expect(day('28/07/2026').title).toBe('28/07/2026');
+
+      fireEvent.click(document.querySelector(`#weekday-btn-${Weekday.Tuesday}`)!);
+      fireEvent.click(document.querySelector(`#weekday-btn-${Weekday.Wednesday}`)!);
+      expect(day('28/07/2026').title).toBe('28/07/2026 - Agendado');
+      expect(day('29/07/2026').title).toBe('29/07/2026 - Agendado'); // now an occurrence
+      expect(day('21/07/2026').title).toBe('21/07/2026');
+      fireEvent.click(document.querySelector('#range-field-end')!);
+      fireEvent.click(day('28/07/2026'));
+      expect(day('29/07/2026').title).toBe('29/07/2026 - Adicional'); // past the end
     });
 
     it('nos calendários, as ocorrências anteriores continuam agendadas e podem ser canceladas', () => {
@@ -839,7 +863,7 @@ describe('RecurrentRulesModal - data de referência no título', () => {
 
     expect(screen.getByTitle('09/07/2026')).toBeDisabled(); // closed
     fireEvent.click(screen.getByTitle('21/07/2026')); // before the clicked day, a Tuesday
-    fireEvent.click(screen.getByTitle('31/07/2026'));
+    fireEvent.click(screen.getByTitle(/^31\/07\/2026/));
     expect(document.querySelector(`#weekday-btn-${Weekday.Tuesday}`)).not.toHaveClass('bg-slate-800');
     expect(document.querySelector(`#weekday-btn-${Weekday.Friday}`)).toHaveClass('bg-slate-800');
 

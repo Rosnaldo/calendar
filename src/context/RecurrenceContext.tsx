@@ -17,6 +17,9 @@ const WEEKDAY_ORDER = [
 
 const weekdayOf = (date: string) => WEEKDAY_ORDER[new Date(`${date}T12:00:00Z`).getUTCDay()];
 
+/** How a day shows on the recurrence's calendars. */
+export type RecurrenceDayStatus = 'scheduled' | 'cancelled' | 'additional';
+
 interface RecurrenceContextType {
   // Task form state
   clientNotes: string;
@@ -50,6 +53,8 @@ interface RecurrenceContextType {
    * schedule in the form, unless cancelled.
    */
   isKeptOccurrence: (date: string) => boolean;
+  /** Days with something to show, for the schedule and exceptions in the form; null for the others. */
+  dayStatus: (date: string) => RecurrenceDayStatus | null;
   showExceptionsStep: boolean;
 
   localExceptions: string[];
@@ -165,6 +170,17 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       substitutions: localSubstitutions,
     },
   });
+
+  const offScheduleDays = additionalDays(formSchedule()).filter((d) => !isKeptOccurrence(d));
+
+  const dayStatus = (day: string): RecurrenceDayStatus | null => {
+    if (isKeptOccurrence(day) || isRecurrenceOccurrence(formSchedule(), day)) {
+      return localExceptions.includes(day) ? 'cancelled' : 'scheduled';
+    }
+    if (offScheduleDays.includes(day)) return 'additional';
+    // A substitution left from before an edit made the recurrence start later
+    return localSubstitutions.some((s) => s.date === day) ? 'scheduled' : null;
+  };
 
   // Keep calendars in sync with the current task date ("mês da tela")
   useEffect(() => {
@@ -519,6 +535,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setRange,
         isStartAllowed,
         isKeptOccurrence,
+        dayStatus,
         showExceptionsStep,
 
         localExceptions,
@@ -533,7 +550,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         addDateToExceptions,
         toggleDateInExceptions,
         toggleExceptionDay,
-        additionalDays: additionalDays(formSchedule()).filter((d) => !isKeptOccurrence(d)),
+        additionalDays: offScheduleDays,
         getShortFriendly,
         handleSubmit,
         handleNextStep,

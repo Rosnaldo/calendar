@@ -1,32 +1,27 @@
 import React from 'react';
 import { Calendar, AlertCircle, Repeat } from 'lucide-react';
 import { Weekday } from '../../types';
-import DatePicker from '../DatePicker';
 import RangeCalendar from './RangeCalendar';
 import { useApp } from '../../context/AppContext';
 import { useRecurrenceModal } from '../../context/RecurrenceModalContext';
 import { useRecurrence } from '../../context/RecurrenceContext';
-import { formatFriendlyDate, weekdayOccurrenceInMonth } from '../../utils';
+import { weekdayOccurrenceInMonth } from '../../utils';
 
 const StepDataRecorrencia: React.FC = () => {
-  const { isDateClosed = () => false, TODAY_DATE } = useApp();
-  const [isLimiteCalendarOpen, setIsLimiteCalendarOpen] = React.useState(false);
+  const { TODAY_DATE } = useApp();
   const {
     task,
     readOnly,
     setErrorMsg,
-    setIsCalendarOpen,
   } = useRecurrenceModal();
   const {
     date,
-    setDate,
     recurrenceType,
     setRecurrenceType,
     recurrenceWeekdays,
     setRecurrenceWeekdays,
     startFrom,
     endAt,
-    setEndAt,
     setRange,
     isStartAllowed,
     WEEKDAY_ORDER,
@@ -38,43 +33,24 @@ const StepDataRecorrencia: React.FC = () => {
 
   return (
     <div id="step-data-recorrencia-container" className="space-y-4 animate-in fade-in duration-200">
-      {/* Editing: the days the rule applies. Creating: its service date. */}
-      {task ? (
-        <div id="recurrence-range-field">
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
-            <Calendar size={12} /> Período da recorrência
-          </label>
-          <RangeCalendar
-            key={task.id}
-            start={startFrom}
-            end={endAt}
-            onChange={(start, end) => {
-              setRange(start, end);
-              setErrorMsg(null);
-            }}
-            isStartSelectable={isStartAllowed}
-            todayStr={TODAY_DATE}
-            readOnly={readOnly}
-          />
-        </div>
-      ) : (
-        <div id="service-date-field">
-          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
-            <Calendar size={12} /> Data do Serviço *
-          </label>
-          <DatePicker
-            fullWidth
-            value={date}
-            disabled={readOnly}
-            isDateSelectable={(dateStr) => !isDateClosed(dateStr)}
-            onChange={(val) => {
-              setDate(val);
-              setErrorMsg(null);
-            }}
-            onOpenStateChange={setIsCalendarOpen}
-          />
-        </div>
-      )}
+      {/* The days the rule applies */}
+      <div id="recurrence-range-field">
+        <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest mb-1.5 flex items-center gap-1">
+          <Calendar size={12} /> Período da recorrência
+        </label>
+        <RangeCalendar
+          key={task?.id ?? 'new'}
+          start={startFrom}
+          end={endAt}
+          onChange={(start, end) => {
+            setRange(start, end);
+            setErrorMsg(null);
+          }}
+          isStartSelectable={isStartAllowed}
+          todayStr={TODAY_DATE}
+          readOnly={readOnly}
+        />
+      </div>
 
       {/* Configuração de Recorrência (Não colapsável) */}
       <div id="recurrence-config-container" className="pt-2 space-y-4 bg-white">
@@ -164,58 +140,6 @@ const StepDataRecorrencia: React.FC = () => {
                   : 'Repete todo mês nos dias marcados, na mesma semana do mês da data selecionada.')}
             </span>
           </div>
-
-          {/* Sessão Data Limite (não obrigatório): ao editar, é o fim do período */}
-          {!task && (
-            <div 
-              id="recurrence-limite-date-container" 
-              className={`pt-3 border-t border-slate-100 space-y-1.5 transition-all duration-200 ${
-                isLimiteCalendarOpen ? 'pb-80 mb-12' : 'pb-2'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-widest flex items-center gap-1">
-                  <Calendar size={12} /> Data Limite (Opcional)
-                </label>
-                {endAt && !readOnly && (
-                  <button
-                    type="button"
-                    id="btn-clear-limite-date"
-                    onClick={() => {
-                      setEndAt('');
-                      setErrorMsg(null);
-                    }}
-                    className="text-[11px] text-slate-500 hover:text-slate-800 underline font-medium cursor-pointer"
-                  >
-                    Remover data limite
-                  </button>
-                )}
-              </div>
-              <DatePicker
-                fullWidth
-                value={endAt}
-                disabled={readOnly}
-                isDateSelectable={(dateStr) => !date || dateStr >= date}
-                onChange={(val) => {
-                  if (date && val && val < date) {
-                    setErrorMsg('A data limite não pode ser anterior à data do serviço.');
-                    return;
-                  }
-                  setEndAt(val);
-                  setErrorMsg(null);
-                }}
-                onOpenStateChange={(isOpen) => {
-                  setIsLimiteCalendarOpen(isOpen);
-                  setIsCalendarOpen(isOpen);
-                }}
-              />
-              <p className="text-[10px] text-slate-500 font-medium">
-                {endAt
-                  ? `A recorrência será aplicada somente até ${formatFriendlyDate(endAt)}.`
-                  : 'Opcional: Se preenchida, esta data limita até quando a recorrência será aplicada.'}
-              </p>
-            </div>
-          )}
         </div>
       </div>
     </div>

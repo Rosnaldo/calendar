@@ -26,7 +26,6 @@ interface RecurrenceContextType {
   clientId: string;
   setClientId: React.Dispatch<React.SetStateAction<string>>;
   date: string;
-  setDate: React.Dispatch<React.SetStateAction<string>>;
   startHour: number;
   setStartHour: React.Dispatch<React.SetStateAction<number>>;
   duration: number;
@@ -42,10 +41,9 @@ interface RecurrenceContextType {
   /** First day the recurrence applies: see RecurrentTask.startFrom. */
   startFrom: string;
   endAt: string;
-  setEndAt: React.Dispatch<React.SetStateAction<string>>;
-  /** Edit form: the days the recurrence applies, from `start` to `end` ('' for no end). */
+  /** The days the recurrence applies, from `start` to `end` ('' for no end). */
   setRange: (start: string, end: string) => void;
-  /** Edit form: an edit applies from the day being viewed on, so it can't start before it. */
+  /** Not in a closed month; an edit applies from the day being viewed on, so it can't start before it. */
   isStartAllowed: (date: string) => boolean;
   /**
    * Occurrences before the day an edit applies from: they stay as they are, whatever the
@@ -129,7 +127,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
   const [localSubstitutions, setLocalSubstitutions] = useState<SubstitutionRule[]>([]);
   const { isDateClosed = () => false } = useApp();
 
-  // A new recurrence applies from its service date. An edit applies from the day being viewed
+  // A new recurrence applies from its service date, the start picked in the form. An edit applies from the day being viewed
   // (or from the recurrence's start, when later), or from the start picked in the form.
   const original = task as RecurrentTask | null;
   const initialStart = !original
@@ -144,10 +142,10 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     setEditStart(start);
     // The pattern (which weeks, or week of the month) counts from the service date: a new
     // start replaces it, and the start the form opened with keeps it.
-    if (original) setDate(start === initialStart ? original.date : start);
+    setDate(original && start === initialStart ? original.date : start);
     setEndAt(end);
   };
-  const isStartAllowed = (day: string) => day >= defaultDate && !isDateClosed(day);
+  const isStartAllowed = (day: string) => (!original || day >= defaultDate) && !isDateClosed(day);
   const isKeptOccurrence = (day: string) => !!original && day < defaultDate && isRecurrenceOccurrence(original, day);
 
   /** The recurrence as set in the form, with the exceptions being edited. */
@@ -375,9 +373,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     setCurrentStep(2);
   };
 
-  const endError = task
-    ? 'A data de fim não pode ser anterior à data de início.'
-    : 'A data limite não pode ser anterior à data do serviço.';
+  const endError = 'A data de fim não pode ser anterior à data de início.';
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -507,7 +503,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         clientId,
         setClientId,
         date,
-        setDate,
         startHour,
         setStartHour,
         duration,
@@ -521,7 +516,6 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
         setRecurrenceWeekdays,
         startFrom,
         endAt,
-        setEndAt,
         setRange,
         isStartAllowed,
         isKeptOccurrence,

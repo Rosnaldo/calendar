@@ -58,8 +58,6 @@ interface RecurrenceModalContextType {
 
   isRecurrenceConfigOpen: boolean;
   setIsRecurrenceConfigOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  isCalendarOpen: boolean;
-  setIsCalendarOpen: React.Dispatch<React.SetStateAction<boolean>>;
 
   previewYear: number;
   setPreviewYear: React.Dispatch<React.SetStateAction<number>>;
@@ -97,7 +95,6 @@ export function RecurrenceModalProvider({
 
   // Collapse states
   const [isRecurrenceConfigOpen, setIsRecurrenceConfigOpen] = useState(false);
-  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   // Static preview calendar states
   const [previewYear, setPreviewYear] = useState(2026);
@@ -153,8 +150,6 @@ export function RecurrenceModalProvider({
 
         isRecurrenceConfigOpen,
         setIsRecurrenceConfigOpen,
-        isCalendarOpen,
-        setIsCalendarOpen,
 
         previewYear,
         setPreviewYear,

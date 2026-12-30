@@ -638,7 +638,7 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       expect(btnJuly31).not.toHaveClass('line-through');
     });
 
-    it('com exceções configuradas, permite alterar frequência, dias da semana e data do serviço no step 2', () => {
+    it('com exceções configuradas, permite alterar frequência, dias da semana e período no step 2', () => {
       const handleSave = jest.fn();
       const handleClose = jest.fn();
 
@@ -700,22 +700,10 @@ describe('RecurrentRulesModal - Step 2 Pre-selection Test', () => {
       expect(screen.queryByText(/Não é possível alterar os dias da semana da recorrência porque existem exceções/)).not.toBeInTheDocument();
       expect(mondayBtn?.classList.contains('bg-slate-800')).toBe(!originallySelected);
 
-      // Try to change service date
-      const serviceDateField = container.querySelector('#service-date-field');
-      const datePickerBtn = serviceDateField?.querySelector('button');
-      expect(datePickerBtn).toBeInTheDocument();
-      fireEvent.click(datePickerBtn!);
-
-      // Select Wednesday, July 22nd, 2026 (day '22' in the portal)
-      const portal = document.querySelector('.z-\\[9999\\]');
-      expect(portal).toBeInTheDocument();
-      const btn22 = Array.from(portal!.querySelectorAll('button')).find(btn => btn.textContent?.trim() === '22');
-      expect(btn22).toBeInTheDocument();
-      fireEvent.click(btn22!);
-
-      // Allowed too: no error, and the service date is the 22nd
+      // Move the start to Wednesday, July 22nd: allowed too
+      fireEvent.click(screen.getByTitle('22/07/2026'));
       expect(screen.queryByText(/Não é possível alterar/)).not.toBeInTheDocument();
-      expect(serviceDateField).toHaveTextContent('22');
+      expect(container.querySelector('#range-field-start')).toHaveTextContent('22/07/2026');
     });
   });
 });
@@ -771,10 +759,8 @@ describe('RecurrentRulesModal - data de referência no título', () => {
       fireEvent.click(screen.getByText('Salvar'));
     };
 
-    it('substitui a data do serviço e a data limite, começando na data de referência, sem fim', () => {
+    it('começa na data de referência, sem fim', () => {
       const onSave = open();
-      expect(document.querySelector('#service-date-field')).not.toBeInTheDocument();
-      expect(document.querySelector('#recurrence-limite-date-container')).not.toBeInTheDocument();
       expect(document.querySelector('#range-field-start')).toHaveTextContent('24/07/2026');
       expect(document.querySelector('#range-field-end')).toHaveTextContent('Sem fim');
       expect(day('23/07/2026')).toBeDisabled(); // before the day the edit applies from
@@ -842,15 +828,27 @@ describe('RecurrentRulesModal - data de referência no título', () => {
     expect(onSave.mock.calls[0][0].recurrenceWeekdays).toEqual([Weekday.Tuesday]);
   });
 
-  it('ao criar, alterar a data do serviço não marca o dia da semana dela', () => {
-    renderModal(null);
+  it('ao criar, escolhe o período no mesmo calendário, sem mudar os dias da semana', () => {
+    (useApp as jest.Mock).mockReturnValue({ TODAY_DATE: '2026-07-17', isDateClosed: (d: string) => d < '2026-07-10' });
+    const onSave = jest.fn().mockReturnValue(true);
+    renderModal(null, onSave);
     fireEvent.change(document.querySelector('#client-select')!, { target: { value: 'client-1' } });
     fireEvent.click(screen.getByText(/Avançar/i));
-    fireEvent.click(screen.getByText('24/07/2026'));
-    fireEvent.click(Array.from(document.querySelectorAll('button.h-9')).find((b) => b.textContent === '21')!); // a Tuesday
-    expect(screen.getByText('21/07/2026')).toBeInTheDocument();
+    expect(document.querySelector('#range-field-start')).toHaveTextContent('24/07/2026');
+    expect(document.querySelector('#range-field-end')).toHaveTextContent('Sem fim');
+
+    expect(screen.getByTitle('09/07/2026')).toBeDisabled(); // closed
+    fireEvent.click(screen.getByTitle('21/07/2026')); // before the clicked day, a Tuesday
+    fireEvent.click(screen.getByTitle('31/07/2026'));
     expect(document.querySelector(`#weekday-btn-${Weekday.Tuesday}`)).not.toHaveClass('bg-slate-800');
     expect(document.querySelector(`#weekday-btn-${Weekday.Friday}`)).toHaveClass('bg-slate-800');
+
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText(/Avançar/i));
+    fireEvent.click(screen.getByText('Criar Regra'));
+    expect(onSave.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ date: '2026-07-21', startFrom: '2026-07-21', endAt: '2026-07-31', recurrenceWeekdays: [Weekday.Friday] })
+    );
   });
 
   it('ao criar, não mostra a data de referência', () => {

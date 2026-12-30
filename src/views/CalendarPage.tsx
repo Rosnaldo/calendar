@@ -26,7 +26,7 @@ import {
   additionalDays,
 } from '../utils';
 import { clientOfTask } from '../lib/clientSnapshot';
-import { Task, TeamDayEmployees, Employee, RecurrentTask, AnyTask } from '../types';
+import { Task, TeamDayEmployees, Employee, RecurrentTask, AnyTask, TaskChoiceAction } from '../types';
 import { CalendarGrid } from '../components/recurrence-modal/InlineCalendar';
 import { useCreateDrag } from '../hooks/useCreateDrag';
 import { useDragScroll } from '../hooks/useDragScroll';
@@ -865,6 +865,7 @@ function CalendarPageContent() {
     handleChoiceCancel,
     choiceModalTask,
     choiceModalAction,
+    pendingChange,
     isModalOpen,
     setIsModalOpen,
     modalEditTask,
@@ -2014,7 +2015,7 @@ function CalendarPageContent() {
         date={selectedDate}
         {...(isCreateChoiceModalOpen
           ? {
-              actionType: 'create' as const,
+              actionType: TaskChoiceAction.Create,
               onClose: () => setIsCreateChoiceModalOpen(false),
               onSelectChoice: handleCreateChoiceSelect,
               teamName: teams.find((t) => t.id === modalDefaultTeamId)?.name,
@@ -2023,6 +2024,11 @@ function CalendarPageContent() {
             }
           : {
               actionType: choiceModalAction,
+              // A move can change the team, the time or both: only what changed is highlighted
+              ...(choiceModalAction === TaskChoiceAction.Move && pendingChange && {
+                teamChanged: (pendingChange.task.teamId || null) !== (choiceModalTask?.teamId || null),
+                timeChanged: pendingChange.task.startHour !== choiceModalTask?.startHour,
+              }),
               onClose: handleChoiceCancel,
               onSelectChoice: handleChoiceSelect,
               teamName: choiceModalTeamName,

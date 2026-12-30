@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { X, Calendar, CalendarDays, Clock, Layers, Repeat, User, type LucideIcon } from 'lucide-react';
-import { Weekday } from '../types';
+import { TaskChoiceAction, Weekday } from '../types';
 import { describeRecurrence, formatFriendlyDate, formatHour } from '../utils';
 
 export type TaskChoice = 'single' | 'recurrent';
@@ -8,14 +8,18 @@ export type TaskChoice = 'single' | 'recurrent';
 interface TaskChoiceModalProps {
   isOpen: boolean;
   onClose: () => void;
-  /** 'create' chooses what to create; the others choose what the edit applies to. */
-  actionType: 'create' | 'click' | 'drag' | 'resize';
+  /** What opened the modal: sets the title and which value is highlighted as changed. */
+  actionType: TaskChoiceAction;
+  /** Highlights the team; by default, when the card was moved. */
+  teamChanged?: boolean;
+  /** Highlights the time interval; by default, when the card was resized. */
+  timeChanged?: boolean;
   onSelectChoice: (choice: TaskChoice) => void;
   teamName?: string;
   startHour?: number;
   duration?: number;
   date?: string;
-  /** The fields below describe the edited card and are not shown on 'create'. */
+  /** The fields below describe the edited card and are not shown on Create. */
   clientName?: string;
   isRecurrent?: boolean;
   recurrenceType?: 'semanal' | 'quinzenal' | 'mensal';
@@ -24,26 +28,21 @@ interface TaskChoiceModalProps {
   recurrenceDate?: string;
 }
 
-const TITLES: Record<TaskChoiceModalProps['actionType'], string> = {
-  create: 'O que deseja criar?',
-  click: 'Como deseja editar?',
-  drag: 'Como deseja reagendar?',
-  resize: 'Como deseja redimensionar?',
-};
-
 /** Same colors as the calendar legend's "Tarefa Única" and "Semanal". */
 const CHOICES: { choice: TaskChoice; label: string; Icon: LucideIcon; className: string }[] = [
   { choice: 'single', label: 'Única', Icon: Calendar, className: 'bg-sky-500 hover:bg-sky-600' },
   { choice: 'recurrent', label: 'Recorrente', Icon: Repeat, className: 'bg-emerald-500 hover:bg-emerald-600' },
 ];
 
-function Info({ Icon, label, wide, children }: { Icon: LucideIcon; label: string; wide?: boolean; children: ReactNode }) {
+function Info({ Icon, label, wide, changed, children }: { Icon: LucideIcon; label: string; wide?: boolean; changed?: boolean; children: ReactNode }) {
   return (
     <div className={wide ? 'col-span-2' : undefined}>
       <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5 font-sans">
         <Icon size={12} /> {label}
       </div>
-      <div className="text-xs font-bold text-slate-800 font-sans break-words [word-break:break-word]">{children}</div>
+      <div className={`text-xs font-bold font-sans break-words [word-break:break-word] ${changed ? 'text-emerald-600' : 'text-slate-800'}`}>
+        {children}{changed && ' (alterado)'}
+      </div>
     </div>
   );
 }
@@ -53,6 +52,8 @@ export default function TaskChoiceModal({
   isOpen,
   onClose,
   actionType,
+  teamChanged = actionType === TaskChoiceAction.Move,
+  timeChanged = actionType === TaskChoiceAction.Resize,
   onSelectChoice,
   teamName,
   startHour,
@@ -66,7 +67,7 @@ export default function TaskChoiceModal({
 }: TaskChoiceModalProps) {
   if (!isOpen) return null;
 
-  const isEdit = actionType !== 'create';
+  const isEdit = actionType !== TaskChoiceAction.Create;
   const start = startHour !== undefined ? formatHour(startHour) : '--:--';
   const time = startHour !== undefined && duration
     ? `${start} - ${formatHour(startHour + duration)} (${duration}h)`
@@ -77,7 +78,7 @@ export default function TaskChoiceModal({
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border-2 border-indigo-500/20 flex flex-col animate-in fade-in zoom-in-95 duration-150 transition-all">
         {/* Header */}
         <div className="px-6 py-4 border-b bg-slate-50 border-slate-100 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900 font-sans leading-tight">{TITLES[actionType]}</h2>
+          <h2 className="text-sm font-bold text-slate-900 font-sans leading-tight">{isEdit ? 'Edição' : 'Criação'}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -92,9 +93,9 @@ export default function TaskChoiceModal({
         <div className="p-6">
           <div className="grid grid-cols-2 gap-y-4 gap-x-6">
             {isEdit && <Info Icon={User} label="Cliente" wide>{clientName || 'Nenhum'}</Info>}
-            <Info Icon={Layers} label="Equipe" wide>{teamName || 'Sem Equipe'}</Info>
+            <Info Icon={Layers} label="Equipe" wide changed={teamChanged}>{teamName || 'Sem Equipe'}</Info>
             <Info Icon={CalendarDays} label="Data">{date ? formatFriendlyDate(date) : '--'}</Info>
-            <Info Icon={Clock} label="Horário">{time}</Info>
+            <Info Icon={Clock} label="Horário" changed={timeChanged}>{time}</Info>
             {isEdit && (
               <Info Icon={Repeat} label="Frequência" wide>
                 {isRecurrent

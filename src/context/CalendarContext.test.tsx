@@ -140,7 +140,7 @@ describe('CalendarContext - Teste de Drag/Drop e Resize para Tarefa Única e Rec
     dragTo(ctx, recurrentTaskId, 'team-1', 16.0);
 
     expect(ctx().isChoiceModalOpen).toBe(true);
-    expect(ctx().choiceModalAction).toBe('drag');
+    expect(ctx().choiceModalAction).toBe('move');
     expect(ctx().choiceModalTask).toEqual(expect.objectContaining({ teamId: 'team-1', startHour: 16.0 }));
     expect(substitutions()).toEqual([]); // nothing changes before the answer
 

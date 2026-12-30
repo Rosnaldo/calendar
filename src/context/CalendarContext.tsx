@@ -3,7 +3,7 @@ import { useApp } from './AppContext';
 import { TeamProvider, useOptionalTeam, useTeam } from './TeamContext';
 import { TaskProvider, useOptionalTask, useTask } from './TaskContext';
 import { TaskModalProvider, useOptionalTaskModal, useTaskModal } from './TaskModalContext';
-import { Task, Team, Client, Employee, RecurrentTask, ExclusionRule, AnyTask } from '../types';
+import { Task, Team, Client, Employee, RecurrentTask, ExclusionRule, AnyTask, TaskChoiceAction } from '../types';
 import { isTaskOnDate, getTaskEmployees, formatHour, INITIAL_TEAMS } from '../utils';
 
 interface CalendarContextType {
@@ -40,8 +40,8 @@ interface CalendarContextType {
   setIsChoiceModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   choiceModalTask: AnyTask | null;
   setChoiceModalTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
-  choiceModalAction: 'click' | 'drag' | 'resize';
-  setChoiceModalAction: React.Dispatch<React.SetStateAction<'click' | 'drag' | 'resize'>>;
+  choiceModalAction: TaskChoiceAction;
+  setChoiceModalAction: React.Dispatch<React.SetStateAction<TaskChoiceAction>>;
   modalEditTask: AnyTask | null;
   setModalEditTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
   modalDefaultTeamId: string | null;

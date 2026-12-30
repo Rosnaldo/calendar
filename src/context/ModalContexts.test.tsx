@@ -311,7 +311,7 @@ describe('Contexts de Modais (ClientModalContext, EmployeeModalContext, TeamCont
     });
 
     expect(ctx.isChoiceModalOpen).toBe(true);
-    expect(ctx.choiceModalAction).toBe('click');
+    expect(ctx.choiceModalAction).toBe('edit');
     expect(ctx.choiceModalTask?.id).toBe('t-rec');
 
     act(() => {

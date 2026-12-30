@@ -1,7 +1,5 @@
 import React, { createContext, useContext, useState } from 'react';
-import { AnyTask, RecurrentTask } from '../types';
-
-export type ChoiceModalAction = 'click' | 'drag' | 'resize';
+import { AnyTask, RecurrentTask, TaskChoiceAction } from '../types';
 
 export interface PendingDragDetails {
   task: AnyTask;
@@ -29,8 +27,8 @@ export interface TaskModalContextType {
   setIsChoiceModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   choiceModalTask: AnyTask | null;
   setChoiceModalTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
-  choiceModalAction: ChoiceModalAction;
-  setChoiceModalAction: React.Dispatch<React.SetStateAction<ChoiceModalAction>>;
+  choiceModalAction: TaskChoiceAction;
+  setChoiceModalAction: React.Dispatch<React.SetStateAction<TaskChoiceAction>>;
   pendingChange: PendingChange | null;
   modalEditTask: AnyTask | null;
   setModalEditTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
@@ -58,7 +56,7 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
   const [isCreateChoiceModalOpen, setIsCreateChoiceModalOpen] = useState(false);
   const [isChoiceModalOpen, setIsChoiceModalOpen] = useState(false);
   const [choiceModalTask, setChoiceModalTask] = useState<AnyTask | null>(null);
-  const [choiceModalAction, setChoiceModalAction] = useState<ChoiceModalAction>('click');
+  const [choiceModalAction, setChoiceModalAction] = useState<TaskChoiceAction>(TaskChoiceAction.Edit);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const [modalEditTask, setModalEditTask] = useState<AnyTask | null>(null);
   const [modalDefaultTeamId, setModalDefaultTeamId] = useState<string | null>(null);
@@ -91,7 +89,7 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
     }
     setChoiceModalTask(task);
     setPendingChange(null);
-    setChoiceModalAction('click');
+    setChoiceModalAction(TaskChoiceAction.Edit);
     setIsChoiceModalOpen(true);
   };
 
@@ -104,7 +102,7 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
         ? { ...change.task, teamId: change.teamId || null, startHour: change.hour }
         : { ...change.task, startHour: change.startHour, duration: change.duration }
     );
-    setChoiceModalAction(isDrag ? 'drag' : 'resize');
+    setChoiceModalAction(isDrag ? TaskChoiceAction.Move : TaskChoiceAction.Resize);
     setIsChoiceModalOpen(true);
   };
 

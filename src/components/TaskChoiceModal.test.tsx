@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import TaskChoiceModal from './TaskChoiceModal';
+import { TaskChoiceAction } from '../types';
 
 describe('TaskChoiceModal', () => {
   const props = {
@@ -15,8 +16,8 @@ describe('TaskChoiceModal', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('na criação mostra equipe e horário, sem os dados de um card existente', () => {
-    render(<TaskChoiceModal {...props} actionType="create" />);
-    expect(screen.getByText('O que deseja criar?')).toBeInTheDocument();
+    render(<TaskChoiceModal {...props} actionType={TaskChoiceAction.Create} />);
+    expect(screen.getByText('Criação')).toBeInTheDocument();
     expect(screen.getByText('Equipe Alfa')).toBeInTheDocument();
     expect(screen.getByText('09:30')).toBeInTheDocument();
     expect(screen.queryByText('Cliente X')).not.toBeInTheDocument();
@@ -24,18 +25,27 @@ describe('TaskChoiceModal', () => {
   });
 
   it.each([
-    ['click', 'Como deseja editar?'],
-    ['drag', 'Como deseja reagendar?'],
-    ['resize', 'Como deseja redimensionar?'],
-  ] as const)('na edição (%s) mostra também cliente e frequência', (actionType, title) => {
+    [TaskChoiceAction.Edit, 'Equipe Alfa', '09:30 - 11:30 (2h)'],
+    [TaskChoiceAction.Move, 'Equipe Alfa (alterado)', '09:30 - 11:30 (2h)'],
+    [TaskChoiceAction.Resize, 'Equipe Alfa', '09:30 - 11:30 (2h) (alterado)'],
+  ])('na edição (%s) mostra cliente e frequência e destaca o que mudou', (actionType, team, time) => {
     render(<TaskChoiceModal {...props} actionType={actionType} duration={2} />);
-    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Edição' })).toBeInTheDocument();
     expect(screen.getByText('Cliente X')).toBeInTheDocument();
-    expect(screen.getByText('09:30 - 11:30 (2h)')).toBeInTheDocument();
     expect(screen.getByText('Atendimento Único')).toBeInTheDocument();
+    for (const text of [team, time]) {
+      const value = screen.getByText(text);
+      expect(value.classList.contains('text-emerald-600')).toBe(text.endsWith('(alterado)'));
+    }
   });
 
-  it.each(['create', 'click', 'drag', 'resize'] as const)('os botões Única e Recorrente escolhem o alvo (%s)', (actionType) => {
+  it('ao mover só o horário, destaca o horário e não a equipe', () => {
+    render(<TaskChoiceModal {...props} actionType={TaskChoiceAction.Move} teamChanged={false} timeChanged />);
+    expect(screen.getByText('Equipe Alfa')).toBeInTheDocument();
+    expect(screen.getByText('09:30 (alterado)')).toHaveClass('text-emerald-600');
+  });
+
+  it.each(Object.values(TaskChoiceAction))('os botões Única e Recorrente escolhem o alvo (%s)', (actionType) => {
     render(<TaskChoiceModal {...props} actionType={actionType} />);
     fireEvent.click(screen.getByRole('button', { name: 'Única' }));
     expect(props.onSelectChoice).toHaveBeenLastCalledWith('single');
@@ -44,7 +54,7 @@ describe('TaskChoiceModal', () => {
   });
 
   it('fecha pelo botão de fechar e por Cancelar', () => {
-    render(<TaskChoiceModal {...props} actionType="create" />);
+    render(<TaskChoiceModal {...props} actionType={TaskChoiceAction.Create} />);
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     fireEvent.click(screen.getByText('Cancelar'));
     expect(props.onClose).toHaveBeenCalledTimes(2);

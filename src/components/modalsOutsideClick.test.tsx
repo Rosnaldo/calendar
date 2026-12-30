@@ -25,7 +25,7 @@ it.each(Object.keys(modals))('%s não fecha ao clicar fora, só pelos seus botõ
   const onClose = jest.fn();
   render(
     <Modal
-      isOpen actionType="click" onClose={onClose} onSave={jest.fn()} onConfirm={jest.fn()} onSelectChoice={jest.fn()}
+      isOpen actionType="edit" onClose={onClose} onSave={jest.fn()} onConfirm={jest.fn()} onSelectChoice={jest.fn()}
       task={null} client={null} employee={null} teams={[]} clients={[]} employees={[]} allEmployees={[]}
       team={{ id: 't1', name: 'Equipe 1', slug: 'equipe-1', employeeIds: [] }} date="2026-07-17"
       defaultDate="2026-07-17" defaultTeamId={null} defaultHour={9} exceptRecurrentTasks={[]} otherTeamsMembers={[]}

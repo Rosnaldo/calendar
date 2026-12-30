@@ -359,7 +359,7 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
       expect(preview()).toHaveTextContent('14:00 - 16:30');
       fireEvent(window, pointer('pointerup', yOf(to)));
       expect(preview()).not.toBeInTheDocument();
-      expect(document.body).toHaveTextContent('O que deseja criar?');
+      expect(document.evaluate("//h2[.='Criação']", document, null, 9, null).singleNodeValue).toBeTruthy();
       expect(document.body).toHaveTextContent('14:00 - 16:30');
 
       fireEvent.click(document.evaluate("//button[.='Única']", document, null, 9, null).singleNodeValue as Element);
@@ -380,7 +380,7 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
 
       fireEvent(cell(10), pointer('pointerdown', yOf(10)));
       fireEvent(window, pointer('pointerup', yOf(10)));
-      expect(document.body).not.toHaveTextContent('O que deseja criar?'); // left to the click
+      expect(document.evaluate("//h2[.='Criação']", document, null, 9, null).singleNodeValue).toBeNull(); // left to the click
       fireEvent.click(cell(10));
       expect(document.body).toHaveTextContent('10:00 - 11:00');
     });

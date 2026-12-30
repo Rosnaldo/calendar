@@ -8,6 +8,18 @@ export enum Weekday {
   Saturday = 'Saturday'
 }
 
+/** What the user did on the calendar that opened the "single or recurrent?" modal. */
+export enum TaskChoiceAction {
+  /** Moved a card */
+  Move = 'move',
+  /** Resized a card */
+  Resize = 'resize',
+  /** Clicked (or dragged over) an empty cell */
+  Create = 'create',
+  /** Clicked a card */
+  Edit = 'edit',
+}
+
 export interface Team {
   id: string;
   name: string;

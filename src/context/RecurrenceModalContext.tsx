@@ -27,6 +27,7 @@ export interface RecurrentRulesModalProps {
   defaultDate: string;
   defaultTeamId: string | null;
   defaultHour: number;
+  defaultDuration?: number;
   exceptRecurrentTasks: ExclusionRule[];
   readOnly?: boolean;
 }
@@ -43,6 +44,7 @@ interface RecurrenceModalContextType {
   defaultDate: string;
   defaultTeamId: string | null;
   defaultHour: number;
+  defaultDuration?: number;
   exceptRecurrentTasks: ExclusionRule[];
   readOnly: boolean;
 
@@ -85,6 +87,7 @@ export function RecurrenceModalProvider({
   defaultDate,
   defaultTeamId,
   defaultHour,
+  defaultDuration = 1.0,
   exceptRecurrentTasks,
   readOnly = false,
 }: RecurrentRulesModalProps & { children: React.ReactNode }) {
@@ -137,6 +140,7 @@ export function RecurrenceModalProvider({
         defaultDate,
         defaultTeamId,
         defaultHour,
+        defaultDuration,
         exceptRecurrentTasks,
         readOnly,
 

@@ -6,6 +6,7 @@ interface TaskCreateChoiceModalProps {
   onClose: () => void;
   teamName?: string;
   startHour?: number;
+  duration?: number;
   date?: string;
   onSelectChoice: (choice: 'single' | 'recurrent') => void;
 }
@@ -15,6 +16,7 @@ export default function TaskCreateChoiceModal({
   onClose,
   teamName,
   startHour,
+  duration,
   date,
   onSelectChoice,
 }: TaskCreateChoiceModalProps) {
@@ -67,10 +69,11 @@ export default function TaskCreateChoiceModal({
 
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-1 font-sans">
-                <Clock size={11} className="text-slate-400" /> INÍCIO
+                <Clock size={11} className="text-slate-400" /> {duration ? 'HORÁRIO' : 'INÍCIO'}
               </label>
               <div className="text-xs font-bold text-slate-800 font-sans">
                 {startHour !== undefined ? formatHour(startHour) : '--:--'}
+                {startHour !== undefined && duration ? ` - ${formatHour(startHour + duration)}` : ''}
               </div>
             </div>
 

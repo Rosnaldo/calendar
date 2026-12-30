@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { useApp } from './AppContext';
-import { PendingDragDetails, PendingResizeDetails, useTaskModal } from './TaskModalContext';
+import { PendingChange, PendingDragDetails, PendingResizeDetails, useTaskModal } from './TaskModalContext';
 import { AnyTask, Employee, ExclusionRule, RecurrentTask, Task } from '../types';
 import { formatFriendlyDate, formatHour, isRecurrenceOccurrence, isTaskOnDate, recurrenceStart } from '../utils';
 import { useTaskStore } from '../store/useTaskStore';
@@ -417,9 +417,9 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const {
     setIsModalOpen,
     setIsSingleModalOpen,
-    setIsChoiceModalOpen,
     choiceModalTask,
-    setChoiceModalTask,
+    pendingChange,
+    handleChoiceCancel,
     setModalEditTask,
   } = useTaskModal();
 
@@ -736,8 +736,47 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
+  /** A move or resize applied to the whole recurrence, from the day being viewed on. */
+  const applyChangeToRule = (change: PendingChange) => {
+    const { task } = change;
+    const ruleId = task.isSubstitutionTask ? task.recurrentTaskId : task.id;
+    const rule = tasks.find((t) => t.id === ruleId) as RecurrentTask | undefined;
+    if (!rule) return;
+    const isDrag = 'hour' in change;
+    const saved = handleSaveTask({
+      ...rule,
+      ...(isDrag
+        ? { teamId: change.teamId || null, startHour: Math.min(change.hour, 19 - rule.duration) }
+        : { startHour: change.startHour, duration: change.duration }),
+      exceptions: {
+        exclusions: rule.exceptions?.exclusions ?? [],
+        // Copies: saving fills in each rule's taskId.
+        substitutions: (rule.exceptions?.substitutions ?? []).map((s) => ({ ...s })),
+      },
+    } as RecurrentTask);
+    // The day's own card, if it has one, keeps its options on a rule edit: it is the card that was changed.
+    if (saved && task.isSubstitutionTask) {
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== task.id) return t;
+          if (!isDrag) return { ...t, startHour: change.startHour, duration: change.duration };
+          const teamId = change.teamId || null;
+          return { ...t, teamId, startHour: change.hour, employees: t.teamId === teamId ? t.employees : [] } as Task;
+        })
+      );
+    }
+  };
+
   const handleChoiceSelect = (choice: 'single' | 'recurrent') => {
     if (!choiceModalTask) return;
+
+    if (pendingChange) {
+      if (choice === 'recurrent') applyChangeToRule(pendingChange);
+      else if ('hour' in pendingChange) rescheduleOccurrence(pendingChange);
+      else resizeOccurrence(pendingChange);
+      handleChoiceCancel();
+      return;
+    }
 
     if (choice === 'single') {
       if (!(choiceModalTask as RecurrentTask).isRecurrent) {
@@ -767,8 +806,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    setIsChoiceModalOpen(false);
-    setChoiceModalTask(null);
+    handleChoiceCancel();
   };
 
   return (

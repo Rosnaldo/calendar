@@ -3,6 +3,7 @@ import { AppProvider } from './AppContext';
 import { CalendarProvider, useCalendar } from './CalendarContext';
 import { useTaskStore } from '../store/useTaskStore';
 import { Task, RecurrentTask, Weekday } from '../types';
+import { useAppDayStore } from '../store/useAppDayStore';
 import { useClosedMonthStore } from '../store/useClosedMonthStore';
 import { useHistoricalTaskStore } from '../store/useHistoricalTaskStore';
 
@@ -130,40 +131,95 @@ describe('CalendarContext - Teste de Drag/Drop e Resize para Tarefa Única e Rec
     });
   };
 
-  it('ao arrastar e soltar uma tarefa recorrente, sem perguntar, só a ocorrência do dia muda, por uma substituição', () => {
+  const choose = (ctx: () => any, choice: 'single' | 'recurrent') => act(() => ctx().handleChoiceSelect(choice));
+  const viewDay = (date: string) => act(() => useAppDayStore.setState({ selectedDate: date }));
+  afterEach(() => viewDay('2026-07-01'));
+
+  it('ao arrastar uma tarefa recorrente, pergunta antes de mudar; "tarefa" muda só a ocorrência do dia', () => {
     const ctx = renderCalendar();
     dragTo(ctx, recurrentTaskId, 'team-1', 16.0);
 
+    expect(ctx().isChoiceModalOpen).toBe(true);
+    expect(ctx().choiceModalAction).toBe('drag');
+    expect(ctx().choiceModalTask).toEqual(expect.objectContaining({ teamId: 'team-1', startHour: 16.0 }));
+    expect(substitutions()).toEqual([]); // nothing changes before the answer
+
+    choose(ctx, 'single');
     expect(ctx().isChoiceModalOpen).toBe(false);
     const [substitution] = substitutions();
     expect(substitution).toEqual(
       expect.objectContaining({ recurrentTaskId, date: '2026-07-01', originalDate: '2026-07-01', teamId: 'team-1', startHour: 16.0 })
     );
     expect(parent()).toEqual(expect.objectContaining({ teamId: 'team-2', startHour: 14.0 }));
-    expect(parent().exceptions?.substitutions).toEqual([expect.objectContaining({ date: '2026-07-01', taskId: substitution.id })]);
 
-    // Dragging it again moves that substitution, without creating another
+    // Its card asks too, and moves without creating another
     dragTo(ctx, substitution.id, 'team-2', 9.0);
-    expect(ctx().isChoiceModalOpen).toBe(false);
+    expect(ctx().isChoiceModalOpen).toBe(true);
+    choose(ctx, 'single');
     expect(substitutions()).toEqual([expect.objectContaining({ id: substitution.id, teamId: 'team-2', startHour: 9.0 })]);
   });
 
-  it('ao redimensionar uma tarefa recorrente, sem perguntar, só a ocorrência do dia muda, por uma substituição', () => {
+  it('cancelar a pergunta, ou soltar no mesmo lugar, não muda nada', () => {
+    const ctx = renderCalendar();
+    const before = useTaskStore.getState().recurrentTasks;
+    dragTo(ctx, recurrentTaskId, 'team-2', 14.0);
+    expect(ctx().isChoiceModalOpen).toBe(false);
+
+    resizeBottom(ctx, recurrentTaskId, 2);
+    expect(ctx().isChoiceModalOpen).toBe(true);
+    act(() => ctx().handleChoiceCancel());
+    expect(ctx().isChoiceModalOpen).toBe(false);
+    expect(useTaskStore.getState().recurrentTasks).toEqual(before);
+    expect(substitutions()).toEqual([]);
+
+    // A later click edits: the canceled change is gone
+    act(() => ctx().triggerEditTask(parent()));
+    choose(ctx, 'recurrent');
+    expect(ctx().isModalOpen).toBe(true);
+    expect(parent().duration).toBe(2.0);
+  });
+
+  it('ao redimensionar, "tarefa" muda só a ocorrência do dia', () => {
     const ctx = renderCalendar();
     resizeBottom(ctx, recurrentTaskId, 2); // +1h
-
-    expect(ctx().isChoiceModalOpen).toBe(false);
-    const [substitution] = substitutions();
-    expect(substitution).toEqual(
-      expect.objectContaining({ recurrentTaskId, originalDate: '2026-07-01', startHour: 14.0, duration: 3.0 })
-    );
+    expect(ctx().choiceModalAction).toBe('resize');
+    expect(ctx().choiceModalTask.duration).toBe(3.0);
+    choose(ctx, 'single');
+    expect(substitutions()).toEqual([expect.objectContaining({ recurrentTaskId, startHour: 14.0, duration: 3.0 })]);
     expect(parent().duration).toBe(2.0);
+  });
 
-    // Resizing it again changes that substitution
-    resizeBottom(ctx, substitution.id, -2); // -1h
-    expect(ctx().isChoiceModalOpen).toBe(false);
-    expect(substitutions()).toEqual([expect.objectContaining({ id: substitution.id, duration: 2.0 })]);
-    expect(parent().duration).toBe(2.0);
+  it('"regra" muda a recorrência do dia visto em diante, e mantém as ocorrências anteriores', () => {
+    viewDay('2026-07-15');
+    const ctx = renderCalendar();
+    dragTo(ctx, recurrentTaskId, 'team-1', 9.0);
+    choose(ctx, 'recurrent');
+
+    const [rule] = useTaskStore.getState().recurrentTasks;
+    expect(rule).toEqual(expect.objectContaining({ teamId: 'team-1', startHour: 9.0, duration: 2.0, startFrom: '2026-07-15' }));
+    expect(substitutions().map((t) => [t.date, t.teamId, t.startHour])).toEqual([
+      ['2026-07-01', 'team-2', 14.0],
+      ['2026-07-08', 'team-2', 14.0],
+    ]);
+
+    resizeBottom(ctx, rule.id, 1);
+    choose(ctx, 'recurrent');
+    expect(useTaskStore.getState().recurrentTasks[0]).toEqual(expect.objectContaining({ startHour: 9.0, duration: 2.5 }));
+    expect(substitutions()).toHaveLength(2);
+  });
+
+  it('"regra" a partir do card próprio do dia muda também esse card', () => {
+    const ctx = renderCalendar();
+    dragTo(ctx, recurrentTaskId, 'team-1', 16.0);
+    choose(ctx, 'single');
+    const [card] = substitutions();
+    dragTo(ctx, card.id, 'team-3', 8.0);
+    choose(ctx, 'recurrent');
+    const [rule] = useTaskStore.getState().recurrentTasks;
+    expect(rule).toEqual(expect.objectContaining({ teamId: 'team-3', startHour: 8.0 }));
+    expect(substitutions()).toEqual([
+      expect.objectContaining({ id: card.id, recurrentTaskId: rule.id, teamId: 'team-3', startHour: 8.0 }),
+    ]);
   });
 });
 

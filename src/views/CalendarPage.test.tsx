@@ -319,4 +319,96 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
       expect(view.resizing()).toBe(true);
     });
   });
+
+  describe('segurar e arrastar num horário vazio cria com o intervalo escolhido', () => {
+    const pointer = (type: string, clientY: number, pointerType = 'mouse') => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientY, button: 0 });
+      Object.assign(ev, { pointerId: 1, pointerType });
+      return ev;
+    };
+    const cell = (hour: number, team = 'team-1') =>
+      document.querySelector<HTMLElement>(`[data-team-id="${team}"][data-slot-hour="${hour}"]`)!;
+    // Each half hour is 24px tall, from 06:00 at 0
+    const yOf = (hour: number) => (hour - 6) * 48 + 12;
+    const preview = () => document.querySelector('#create-range-preview');
+    const selected = () => Array.from(document.querySelectorAll('select')).map((s) => s.value);
+
+    beforeEach(() => {
+      jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const slot = (this as HTMLElement).dataset?.slotHour;
+        const top = slot ? (Number(slot) - 6) * 48 : 0;
+        return { top, bottom: top + 24, left: 0, right: 0, width: 0, height: 24, x: 0, y: top } as DOMRect;
+      });
+    });
+    afterEach(() => {
+      jest.restoreAllMocks();
+      jest.useRealTimers();
+    });
+
+    const drag = (from: number, to: number) => {
+      fireEvent(cell(from), pointer('pointerdown', yOf(from)));
+      fireEvent(window, pointer('pointermove', yOf(to)));
+    };
+
+    it.each([
+      ['para baixo', 14, 16],
+      ['para cima', 16, 14],
+    ])('com o mouse, %s', (_, from, to) => {
+      render(<CalendarPage />);
+      drag(from, to);
+      expect(preview()).toHaveTextContent('14:00 - 16:30');
+      fireEvent(window, pointer('pointerup', yOf(to)));
+      expect(preview()).not.toBeInTheDocument();
+      expect(document.body).toHaveTextContent('O que deseja criar?');
+      expect(document.body).toHaveTextContent('14:00 - 16:30');
+
+      fireEvent.click(document.evaluate("//button[contains(., 'Tarefa Única')]", document, null, 9, null).singleNodeValue as Element);
+      const values = selected();
+      expect(values).toContain('14');
+      expect(values).toContain('2.5');
+    });
+
+    it('a regra de recorrência também recebe o intervalo, e um clique simples volta a 1 hora', () => {
+      render(<CalendarPage />);
+      const choose = (label: string) =>
+        fireEvent.click(document.evaluate(`//button[contains(., '${label}')]`, document, null, 9, null).singleNodeValue as Element);
+      drag(14, 15.5);
+      fireEvent(window, pointer('pointerup', yOf(15.5)));
+      choose('Regra de Recorrência');
+      expect(selected()).toEqual(expect.arrayContaining(['14', '2']));
+      choose('Cancelar');
+
+      fireEvent(cell(10), pointer('pointerdown', yOf(10)));
+      fireEvent(window, pointer('pointerup', yOf(10)));
+      expect(document.body).not.toHaveTextContent('O que deseja criar?'); // left to the click
+      fireEvent.click(cell(10));
+      expect(document.body).toHaveTextContent('10:00 - 11:00');
+    });
+
+    it('no toque, só depois de segurar 1 segundo; mover antes rola a página', () => {
+      jest.useFakeTimers();
+      render(<CalendarPage />);
+      fireEvent(cell(14), pointer('pointerdown', yOf(14), 'touch'));
+      fireEvent(window, pointer('pointermove', yOf(15), 'touch'));
+      act(() => jest.advanceTimersByTime(1500));
+      expect(preview()).not.toBeInTheDocument();
+
+      fireEvent(cell(14), pointer('pointerdown', yOf(14), 'touch'));
+      act(() => jest.advanceTimersByTime(1000));
+      expect(preview()).toHaveTextContent('14:00 - 14:30');
+      const scroll = new Event('touchmove', { bubbles: true, cancelable: true });
+      fireEvent(window, scroll);
+      expect(scroll.defaultPrevented).toBe(true);
+      fireEvent(window, pointer('pointermove', yOf(15), 'touch'));
+      fireEvent(window, pointer('pointerup', yOf(15), 'touch'));
+      expect(document.body).toHaveTextContent('14:00 - 15:30');
+    });
+
+    it('visitante não cria', () => {
+      act(() => useSession.setState({ loggedIn: false }));
+      render(<CalendarPage />);
+      drag(14, 16);
+      expect(preview()).not.toBeInTheDocument();
+    });
+  });
 });

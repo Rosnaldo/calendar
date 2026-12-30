@@ -22,6 +22,7 @@ interface SingleTaskModalProps {
   defaultDate: string;
   defaultTeamId: string | null;
   defaultHour: number;
+  defaultDuration?: number;
   readOnly?: boolean;
 }
 
@@ -36,6 +37,7 @@ export default function SingleTaskModal({
   defaultDate,
   defaultTeamId,
   defaultHour,
+  defaultDuration = 1.0,
   readOnly = false,
 }: SingleTaskModalProps) {
   const { isDateClosed = () => false, employees, getTeamMembersForDate, tasks, exceptRecurrentTasks } = useApp();
@@ -65,14 +67,14 @@ export default function SingleTaskModal({
         setTeamId(defaultTeamId || 'unassigned');
         setDate(defaultDate);
         setStartHour(defaultHour);
-        setDuration(1.0);
+        setDuration(defaultDuration);
         setClientNotes('');
         setChosenEmployeeIds([]);
       }
       setErrorMsg(null);
       setIsConfirmingDelete(false);
     }
-  }, [task, isOpen, defaultDate, defaultTeamId, defaultHour]);
+  }, [task, isOpen, defaultDate, defaultTeamId, defaultHour, defaultDuration]);
 
   // Get employees belonging to the selected team on the selected date
   const teamEmployeeIds = teamId !== 'unassigned' && getTeamMembersForDate

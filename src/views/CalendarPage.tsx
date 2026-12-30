@@ -28,6 +28,7 @@ import {
 import { clientOfTask } from '../lib/clientSnapshot';
 import { Task, TeamDayEmployees, Employee, RecurrentTask, AnyTask } from '../types';
 import { CalendarGrid } from '../components/recurrence-modal/InlineCalendar';
+import { useCreateDrag } from '../hooks/useCreateDrag';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { useClosedMonthStore } from '../store/useClosedMonthStore';
 import { useTaskStore } from '../store/useTaskStore';
@@ -862,9 +863,8 @@ function CalendarPageContent() {
     setIsCreateChoiceModalOpen,
     handleCreateChoiceSelect,
     isChoiceModalOpen,
-    setIsChoiceModalOpen,
+    handleChoiceCancel,
     choiceModalTask,
-    setChoiceModalTask,
     choiceModalAction,
     isModalOpen,
     setIsModalOpen,
@@ -876,6 +876,8 @@ function CalendarPageContent() {
     setModalDefaultTeamId,
     modalDefaultHour,
     setModalDefaultHour,
+    modalDefaultDuration,
+    setModalDefaultDuration,
   } = useTaskModal();
 
   const {
@@ -1005,6 +1007,11 @@ function CalendarPageContent() {
 
   const canEdit = useCanEdit();
   const isReadOnly = isDayConcluded || !canEdit;
+  // Press an empty slot and drag to choose the hours of a new task or recurrence.
+  const { range: createRange, onPointerDown: startCreateDrag } = useCreateDrag({
+    holdMs: LONG_PRESS_MS,
+    onSelect: triggerNewTaskOnRow,
+  });
   const isRosterLocked = isDayConcluded || !canEdit;
 
   // Store monitor and copy/download state
@@ -1325,6 +1332,7 @@ function CalendarPageContent() {
                           setModalEditTask(null);
                           setModalDefaultTeamId(null);
                           setModalDefaultHour(8.0);
+                          setModalDefaultDuration(1.0);
                           setIsSingleModalOpen(true);
                         }}
                         className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2.5 transition cursor-pointer"
@@ -1340,6 +1348,7 @@ function CalendarPageContent() {
                           setModalEditTask(null);
                           setModalDefaultTeamId(null);
                           setModalDefaultHour(8.0);
+                          setModalDefaultDuration(1.0);
                           setIsModalOpen(true);
                         }}
                         className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 flex items-center gap-2.5 transition cursor-pointer"
@@ -1505,6 +1514,7 @@ function CalendarPageContent() {
                                 e.preventDefault();
                                 handleDropRow(e, team.id);
                               }}
+                              onPointerDown={isReadOnly ? undefined : (e) => startCreateDrag(e, team.id, slot)}
                               onClick={isReadOnly ? undefined : () => {
                                 triggerNewTaskOnRow(team.id, slot);
                               }}
@@ -1552,6 +1562,22 @@ function CalendarPageContent() {
                           </div>
                         );
                       })()
+                    )}
+
+                    {/* Hours being chosen for a new task */}
+                    {createRange && (
+                      <div
+                        id="create-range-preview"
+                        className="border-2 border-indigo-500 bg-indigo-100/70 rounded-xl pointer-events-none z-20 mx-1 flex items-center justify-center"
+                        style={{
+                          gridRow: `${Math.round((createRange.startHour - 6.0) * 2) + 3} / span ${Math.round(createRange.duration * 2)}`,
+                          gridColumn: `${displayTeams.findIndex((t) => t.id === createRange.teamId) + 2}`,
+                        }}
+                      >
+                        <span className="text-[10px] font-bold text-indigo-800 font-sans leading-none">
+                          {formatHour(createRange.startHour)} - {formatHour(createRange.startHour + createRange.duration)}
+                        </span>
+                      </div>
                     )}
 
                     {/* 4. Display of active task card layers */}
@@ -1989,6 +2015,7 @@ function CalendarPageContent() {
         onClose={() => setIsCreateChoiceModalOpen(false)}
         teamName={teams.find((t) => t.id === modalDefaultTeamId)?.name}
         startHour={modalDefaultHour}
+        duration={modalDefaultDuration}
         date={selectedDate}
         onSelectChoice={handleCreateChoiceSelect}
       />
@@ -1996,10 +2023,7 @@ function CalendarPageContent() {
       {/* Choice Modal for deciding whether to edit one instance or the recurrence rule */}
       <TaskEditChoiceModal
         isOpen={isChoiceModalOpen}
-        onClose={() => {
-          setIsChoiceModalOpen(false);
-          setChoiceModalTask(null);
-        }}
+        onClose={handleChoiceCancel}
         actionType={choiceModalAction}
         onSelectChoice={handleChoiceSelect}
         clientName={choiceModalClientName}
@@ -2024,6 +2048,7 @@ function CalendarPageContent() {
         defaultDate={selectedDate}
         defaultTeamId={modalDefaultTeamId}
         defaultHour={modalDefaultHour}
+        defaultDuration={modalDefaultDuration}
         exceptRecurrentTasks={exceptRecurrentTasks}
         readOnly={isReadOnly}
       />
@@ -2039,6 +2064,7 @@ function CalendarPageContent() {
         defaultDate={selectedDate}
         defaultTeamId={modalDefaultTeamId}
         defaultHour={modalDefaultHour}
+        defaultDuration={modalDefaultDuration}
         readOnly={isReadOnly}
       />
 

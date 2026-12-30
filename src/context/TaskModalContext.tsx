@@ -15,6 +15,9 @@ export interface PendingResizeDetails {
   duration: number;
 }
 
+/** A card moved or resized on the calendar, waiting for the choice between this day and the rule. */
+export type PendingChange = PendingDragDetails | PendingResizeDetails;
+
 export interface TaskModalContextType {
   isModalOpen: boolean;
   setIsModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -28,17 +31,22 @@ export interface TaskModalContextType {
   setChoiceModalTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
   choiceModalAction: ChoiceModalAction;
   setChoiceModalAction: React.Dispatch<React.SetStateAction<ChoiceModalAction>>;
+  pendingChange: PendingChange | null;
   modalEditTask: AnyTask | null;
   setModalEditTask: React.Dispatch<React.SetStateAction<AnyTask | null>>;
   modalDefaultTeamId: string | null;
   setModalDefaultTeamId: React.Dispatch<React.SetStateAction<string | null>>;
   modalDefaultHour: number;
   setModalDefaultHour: React.Dispatch<React.SetStateAction<number>>;
+  modalDefaultDuration: number;
+  setModalDefaultDuration: React.Dispatch<React.SetStateAction<number>>;
 
   // Modal flow actions
-  triggerNewTaskOnRow: (teamId: string, hourSlot: number) => void;
+  triggerNewTaskOnRow: (teamId: string, hourSlot: number, duration?: number) => void;
   handleCreateChoiceSelect: (choice: 'single' | 'recurrent') => void;
   triggerEditTask: (task: AnyTask) => void;
+  /** Asks whether a move or resize of a recurrence's card is for this day only or for the rule. */
+  askChangeScope: (change: PendingChange) => void;
   handleChoiceCancel: () => void;
 }
 
@@ -51,14 +59,17 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
   const [isChoiceModalOpen, setIsChoiceModalOpen] = useState(false);
   const [choiceModalTask, setChoiceModalTask] = useState<AnyTask | null>(null);
   const [choiceModalAction, setChoiceModalAction] = useState<ChoiceModalAction>('click');
+  const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
   const [modalEditTask, setModalEditTask] = useState<AnyTask | null>(null);
   const [modalDefaultTeamId, setModalDefaultTeamId] = useState<string | null>(null);
   const [modalDefaultHour, setModalDefaultHour] = useState<number>(8.0);
+  const [modalDefaultDuration, setModalDefaultDuration] = useState<number>(1.0);
 
-  const triggerNewTaskOnRow = (teamId: string, hourSlot: number) => {
+  const triggerNewTaskOnRow = (teamId: string, hourSlot: number, duration = 1.0) => {
     setModalEditTask(null);
     setModalDefaultTeamId(teamId);
     setModalDefaultHour(hourSlot);
+    setModalDefaultDuration(duration);
     setIsCreateChoiceModalOpen(true);
   };
 
@@ -79,11 +90,26 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setChoiceModalTask(task);
+    setPendingChange(null);
     setChoiceModalAction('click');
     setIsChoiceModalOpen(true);
   };
 
+  const askChangeScope = (change: PendingChange) => {
+    const isDrag = 'hour' in change;
+    setPendingChange(change);
+    // Shown with the new values
+    setChoiceModalTask(
+      isDrag
+        ? { ...change.task, teamId: change.teamId || null, startHour: change.hour }
+        : { ...change.task, startHour: change.startHour, duration: change.duration }
+    );
+    setChoiceModalAction(isDrag ? 'drag' : 'resize');
+    setIsChoiceModalOpen(true);
+  };
+
   const handleChoiceCancel = () => {
+    setPendingChange(null);
     setIsChoiceModalOpen(false);
     setChoiceModalTask(null);
   };
@@ -103,15 +129,19 @@ export function TaskModalProvider({ children }: { children: React.ReactNode }) {
         setChoiceModalTask,
         choiceModalAction,
         setChoiceModalAction,
+        pendingChange,
         modalEditTask,
         setModalEditTask,
         modalDefaultTeamId,
         setModalDefaultTeamId,
         modalDefaultHour,
         setModalDefaultHour,
+        modalDefaultDuration,
+        setModalDefaultDuration,
         triggerNewTaskOnRow,
         handleCreateChoiceSelect,
         triggerEditTask,
+        askChangeScope,
         handleChoiceCancel,
       }}
     >

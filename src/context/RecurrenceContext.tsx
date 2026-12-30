@@ -96,6 +96,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
     defaultDate,
     defaultTeamId,
     defaultHour,
+    defaultDuration = 1.0,
     exceptRecurrentTasks,
     currentStep,
     setCurrentStep,
@@ -336,7 +337,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       setClientId('none');
       setDate(defaultDate);
       setStartHour(defaultHour);
-      setDuration(1.0);
+      setDuration(defaultDuration);
       setClientNotes('');
 
       // Reset recurrence with current weekday preselected
@@ -352,7 +353,7 @@ export function RecurrenceProvider({ children }: { children: React.ReactNode }) 
       setLocalSubstitutions([]);
     }
     setNewExceptionDate(defaultDate || '');
-  }, [task, isOpen, defaultDate, defaultTeamId, defaultHour, exceptRecurrentTasks]);
+  }, [task, isOpen, defaultDate, defaultTeamId, defaultHour, defaultDuration, exceptRecurrentTasks]);
 
   // Reset step to valid range if recurrence is disabled
   useEffect(() => {

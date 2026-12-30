@@ -57,7 +57,7 @@ interface CalendarContextType {
   handleDragOverRow: (e: React.DragEvent, teamId: string) => void;
   handleDropRow: (e: React.SyntheticEvent, teamId: string) => void;
   handleDropUnassign: (e: React.DragEvent) => void;
-  triggerNewTaskOnRow: (teamId: string, hourSlot: number) => void;
+  triggerNewTaskOnRow: (teamId: string, hourSlot: number, duration?: number) => void;
   triggerEditTask: (task: AnyTask) => void;
   handleResizeStart: (e: React.PointerEvent, task: AnyTask, direction: 'top' | 'bottom') => void;
   handleCreateChoiceSelect: (choice: 'single' | 'recurrent') => void;
@@ -85,6 +85,9 @@ interface CalendarContextType {
 }
 
 const CalendarContext = createContext<CalendarContextType | undefined>(undefined);
+
+/** An occurrence of a recurrence, or the card that takes the place of one. */
+const belongsToRecurrence = (task: AnyTask) => !!(task as RecurrentTask).isRecurrent || !!task.isSubstitutionTask;
 
 export function CalendarProvider({ children }: { children: React.ReactNode }) {
   const existingTaskContext = useOptionalTask();
@@ -121,7 +124,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     selectedDate,
     setSelectedDate,
   } = useApp();
-  const { handleSaveTask, handleDeleteTask, handleChoiceSelect, rescheduleOccurrence, resizeOccurrence } = useTask();
+  const { handleSaveTask, handleDeleteTask, handleChoiceSelect } = useTask();
 
   const { teams } = useTeam();
   // History is only shown (on days of closed months), never edited here.
@@ -149,6 +152,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     triggerNewTaskOnRow,
     handleCreateChoiceSelect,
     triggerEditTask: triggerNonHistoricalEditTask,
+    askChangeScope,
     handleChoiceCancel,
   } = useTaskModal();
 
@@ -167,11 +171,6 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
   const justResizedTaskIdRef = useRef<string | null>(null);
   const timelineGridRef = useRef<HTMLDivElement>(null);
   const latestResizeDetailsRef = useRef<{ startHour: number; duration: number } | null>(null);
-  // The pointerup listener below is bound once: it reads the latest handler through this ref.
-  const resizeOccurrenceRef = useRef(resizeOccurrence);
-  useEffect(() => {
-    resizeOccurrenceRef.current = resizeOccurrence;
-  });
 
   // Computed Values
   const isDayConcluded = isDateClosed(selectedDate);
@@ -239,6 +238,9 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     addToast('info', 'Programação Limpa', 'Todas as atribuições do dia selecionado foram desvinculadas das equipes.');
   };
 
+  /** The task as stored: the one on the card has the day's whole team as its employees. */
+  const storedTask = (task: AnyTask) => tasks.find((t) => t.id === task.id) ?? task;
+
   // Drag start/end events
   const handleDragStart = (e: React.DragEvent, task: Task) => {
     setDraggingTask(task);
@@ -285,7 +287,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     const destinationHour = dragOverHour;
     const destinationTeam = teamId;
 
-    if (!(draggingTask as RecurrentTask).isRecurrent) {
+    if (!belongsToRecurrence(draggingTask)) {
       // Employees chosen in another team do not come along: the task gets the new team's.
       const changesTeam = draggingTask.teamId !== destinationTeam;
       const updatedTask = {
@@ -362,8 +364,10 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // A recurrence: only this day's occurrence moves, through a substitution.
-    rescheduleOccurrence({ task: draggingTask, teamId: destinationTeam, hour: destinationHour });
+    // A recurrence's card: this day only, or the rule? Dropped where it was, there is nothing to ask.
+    if (draggingTask.teamId !== destinationTeam || draggingTask.startHour !== destinationHour) {
+      askChangeScope({ task: storedTask(draggingTask), teamId: destinationTeam, hour: destinationHour });
+    }
     handleDragEnd();
   };
 
@@ -371,7 +375,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
     e.preventDefault();
     if (!draggingTask) return;
     
-    if (!(draggingTask as RecurrentTask).isRecurrent) {
+    if (!belongsToRecurrence(draggingTask)) {
       setTasks((prev) =>
         prev.map((t) =>
           t.id === draggingTask.id
@@ -384,7 +388,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    rescheduleOccurrence({ task: draggingTask, teamId: '', hour: 8.0 });
+    askChangeScope({ task: storedTask(draggingTask), teamId: '', hour: 8.0 });
     handleDragEnd();
   };
 
@@ -506,7 +510,7 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
         duration: resizedDuration,
       };
 
-      if (!(finalTask as RecurrentTask).isRecurrent) {
+      if (!belongsToRecurrence(finalTask)) {
         // Let's validate employee conflicts
         const finalEmployees = getTaskEmployees(finalTask);
         let taskEmployees = finalEmployees || [];
@@ -591,8 +595,14 @@ function CalendarProviderInner({ children }: { children: React.ReactNode }) {
           )
         );
 
-        // A recurrence: only this day's occurrence changes, through a substitution.
-        resizeOccurrenceRef.current({ task: originalTask, startHour: resizedStartHour, duration: resizedDuration });
+        // A recurrence's card: this day only, or the rule?
+        if (resizedStartHour !== session.initialStartHour || resizedDuration !== session.initialDuration) {
+          askChangeScope({
+            task: { ...originalTask, startHour: session.initialStartHour, duration: session.initialDuration },
+            startHour: resizedStartHour,
+            duration: resizedDuration,
+          });
+        }
       }
 
       justResizedTaskIdRef.current = session.id;

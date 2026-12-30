@@ -95,6 +95,7 @@ describe.each([
       calendar.setDragOverHour(12);
     });
     act(() => calendar.handleDropRow({ preventDefault: jest.fn() } as any, 'team-2'));
+    act(() => calendar.handleChoiceSelect('single'));
     expect(useTaskStore.getState().tasks[0]).toMatchObject({ teamId: 'team-2', startHour: 12 });
     expect(shown(task.id)).toEqual(['Caio']);
   });

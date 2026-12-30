@@ -25,12 +25,10 @@ export default function ConfirmDeleteModal({
 
   return (
     <div 
-      onClick={onClose}
       className="fixed inset-0 bg-slate-900/60 z-[60] flex items-center justify-center p-4"
     >
       <div 
         id={id}
-        onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden border-2 border-slate-800/30 flex flex-col animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}

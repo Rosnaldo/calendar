@@ -22,11 +22,9 @@ export default function TaskCreateChoiceModal({
 
   return (
     <div
-      onClick={onClose}
       className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4"
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border-2 border-indigo-500/20 flex flex-col animate-in fade-in zoom-in-95 duration-150 transition-all"
       >
         {/* Header */}

@@ -49,12 +49,10 @@ export default function TeamMembersModal({
 
   return (
     <div 
-      onClick={onClose}
       className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4" 
       id="team-members-modal-container"
     >
       <div 
-        onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] sm:max-h-[90vh] overflow-hidden border-2 flex flex-col animate-in fade-in zoom-in-95 duration-150 transition-all duration-300 border-slate-900/30" 
         id="team-members-modal"
       >

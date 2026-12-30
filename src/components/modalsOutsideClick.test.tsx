@@ -4,8 +4,7 @@ import ClientFormModal from './ClientFormModal';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
 import EmployeeFormModal from './EmployeeFormModal';
 import SingleTaskModal from './SingleTaskModal';
-import TaskCreateChoiceModal from './TaskCreateChoiceModal';
-import TaskEditChoiceModal from './TaskEditChoiceModal';
+import TaskChoiceModal from './TaskChoiceModal';
 import TeamMembersModal from './TeamMembersModal';
 import TaskModal from './recurrence-modal/TaskModal';
 import { useApp } from '../context/AppContext';
@@ -14,7 +13,7 @@ jest.mock('../context/AppContext', () => ({ useApp: jest.fn() }));
 
 const modals: Record<string, React.ComponentType<any>> = {
   ClientFormModal, ConfirmDeleteModal, EmployeeFormModal, SingleTaskModal,
-  TaskCreateChoiceModal, TaskEditChoiceModal, TeamMembersModal, TaskModal,
+  TaskChoiceModal, TeamMembersModal, TaskModal,
 };
 
 it.each(Object.keys(modals))('%s não fecha ao clicar fora, só pelos seus botões', (name) => {
@@ -26,7 +25,7 @@ it.each(Object.keys(modals))('%s não fecha ao clicar fora, só pelos seus botõ
   const onClose = jest.fn();
   render(
     <Modal
-      isOpen onClose={onClose} onSave={jest.fn()} onConfirm={jest.fn()} onSelectChoice={jest.fn()}
+      isOpen actionType="click" onClose={onClose} onSave={jest.fn()} onConfirm={jest.fn()} onSelectChoice={jest.fn()}
       task={null} client={null} employee={null} teams={[]} clients={[]} employees={[]} allEmployees={[]}
       team={{ id: 't1', name: 'Equipe 1', slug: 'equipe-1', employeeIds: [] }} date="2026-07-17"
       defaultDate="2026-07-17" defaultTeamId={null} defaultHour={9} exceptRecurrentTasks={[]} otherTeamsMembers={[]}

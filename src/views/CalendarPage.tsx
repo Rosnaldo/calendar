@@ -5,7 +5,7 @@ import { TaskProvider, useTask } from '../context/TaskContext';
 import { TaskModalProvider, useTaskModal } from '../context/TaskModalContext';
 import { TeamProvider, useOptionalTeam, useTeam } from '../context/TeamContext';
 import DatePicker from '../components/DatePicker';
-import TaskCreateChoiceModal from '../components/TaskCreateChoiceModal';
+import TaskChoiceModal from '../components/TaskChoiceModal';
 import {
   Plus,
   Palette,
@@ -38,7 +38,6 @@ import { useApp } from '../context/AppContext';
 import { generateCalendarPdf } from '../utils/pdfGenerator';
 
 // Modals
-import TaskEditChoiceModal from '../components/TaskEditChoiceModal';
 import TaskModal from '../components/recurrence-modal/TaskModal';
 import SingleTaskModal from '../components/SingleTaskModal';
 import TeamMembersModal from '../components/TeamMembersModal';
@@ -2009,31 +2008,32 @@ function CalendarPageContent() {
       </div>
       )}
 
-      {/* Decision Modal for Creating new Task or Recurrence Rule */}
-      <TaskCreateChoiceModal
-        isOpen={isCreateChoiceModalOpen}
-        onClose={() => setIsCreateChoiceModalOpen(false)}
-        teamName={teams.find((t) => t.id === modalDefaultTeamId)?.name}
-        startHour={modalDefaultHour}
-        duration={modalDefaultDuration}
+      {/* Single task or recurrence? Asked when creating and when editing, moving or resizing a recurrence's card */}
+      <TaskChoiceModal
+        isOpen={isCreateChoiceModalOpen || isChoiceModalOpen}
         date={selectedDate}
-        onSelectChoice={handleCreateChoiceSelect}
-      />
-
-      {/* Choice Modal for deciding whether to edit one instance or the recurrence rule */}
-      <TaskEditChoiceModal
-        isOpen={isChoiceModalOpen}
-        onClose={handleChoiceCancel}
-        actionType={choiceModalAction}
-        onSelectChoice={handleChoiceSelect}
-        clientName={choiceModalClientName}
-        teamName={choiceModalTeamName}
-        startHour={choiceModalStartHour}
-        duration={choiceModalDuration}
-        isRecurrent={choiceModalIsRecurrent}
-        recurrenceType={choiceModalRecurrenceType}
-        recurrenceWeekdays={choiceModalRecurrenceWeekdays}
-        recurrenceDate={resolvedRecurrentTask?.date}
+        {...(isCreateChoiceModalOpen
+          ? {
+              actionType: 'create' as const,
+              onClose: () => setIsCreateChoiceModalOpen(false),
+              onSelectChoice: handleCreateChoiceSelect,
+              teamName: teams.find((t) => t.id === modalDefaultTeamId)?.name,
+              startHour: modalDefaultHour,
+              duration: modalDefaultDuration,
+            }
+          : {
+              actionType: choiceModalAction,
+              onClose: handleChoiceCancel,
+              onSelectChoice: handleChoiceSelect,
+              teamName: choiceModalTeamName,
+              startHour: choiceModalStartHour,
+              duration: choiceModalDuration,
+              clientName: choiceModalClientName,
+              isRecurrent: choiceModalIsRecurrent,
+              recurrenceType: choiceModalRecurrenceType,
+              recurrenceWeekdays: choiceModalRecurrenceWeekdays,
+              recurrenceDate: resolvedRecurrentTask?.date,
+            })}
       />
 
       {/* Adding / Editing Modal dialog wrapper */}

@@ -362,7 +362,7 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
       expect(document.body).toHaveTextContent('O que deseja criar?');
       expect(document.body).toHaveTextContent('14:00 - 16:30');
 
-      fireEvent.click(document.evaluate("//button[contains(., 'Tarefa Única')]", document, null, 9, null).singleNodeValue as Element);
+      fireEvent.click(document.evaluate("//button[.='Única']", document, null, 9, null).singleNodeValue as Element);
       const values = selected();
       expect(values).toContain('14');
       expect(values).toContain('2.5');
@@ -371,10 +371,10 @@ describe('CalendarPage - Teste de Renderização do Calendário com Mock Builder
     it('a regra de recorrência também recebe o intervalo, e um clique simples volta a 1 hora', () => {
       render(<CalendarPage />);
       const choose = (label: string) =>
-        fireEvent.click(document.evaluate(`//button[contains(., '${label}')]`, document, null, 9, null).singleNodeValue as Element);
+        fireEvent.click(document.evaluate(`//button[.='${label}']`, document, null, 9, null).singleNodeValue as Element);
       drag(14, 15.5);
       fireEvent(window, pointer('pointerup', yOf(15.5)));
-      choose('Regra de Recorrência');
+      choose('Recorrente');
       expect(selected()).toEqual(expect.arrayContaining(['14', '2']));
       choose('Cancelar');
 

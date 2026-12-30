@@ -67,7 +67,7 @@ describe('AppContext - Teste de Edição Singular de RecurrentTask', () => {
     // tasks contains non-recurrent tasks, while recurrentTasks are separated.
     // However, when we edit a recurrentTask singularly, we submit a taskData to handleSaveTask.
     
-    // Simulate what TaskEditChoiceModal and SingleTaskModal do now:
+    // Simulate what TaskChoiceModal and SingleTaskModal do now:
     // They prepare taskData where:
     // - id is a unique ID (not the parent's ID)
     // - recurrentTaskId is set to the parent task ID
